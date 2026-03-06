@@ -1,0 +1,8 @@
+# Ignore ys-video-player build artifacts
+/ys-video-player/.build/
+
+# macOS
+.DS_Store
+
+# Xcode
+DerivedData/
