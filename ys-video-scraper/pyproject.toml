@@ -1,0 +1,73 @@
+[project]
+name = "ys-video-scraper"
+version = "0.1.0"
+description = "原神官网视频信息抓取工具"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiosqlite>=0.21.0",
+    "beautifulsoup4[lxml]>=4.14.3",
+    "httpx>=0.28.1",
+    "rich>=14.3.3",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14.0",
+    "nuitka>=2.6.0",
+    "ruff>=0.9.0",
+    "types-beautifulsoup4>=4.12.0",
+]
+
+# ── ruff ──────────────────────────────────────────────────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "ANN401",   # Any 在内部工具中是可接受的
+    "ARG002",   # 未使用的方法参数
+    "COM812",   # 末尾逗号（与格式化器冲突）
+    "D203",     # 与 D211 冲突
+    "D205",     # 中文注释的空行要求与实际排版不符
+    "D212",     # 与 D213 冲突
+    "D400",     # 首行以句号结尾
+    "D415",     # 首行以标点结尾
+    "INP001",   # 隐式命名空间包
+    "PYI019",   # Methods like `__new__` should return `typing.Self`
+    "RUF001",   # 字符串中的歧义 Unicode 字符
+    "RUF002",   # 文档字符串中的歧义 Unicode 字符
+    "RUF003",   # 注释中的歧义 Unicode 字符
+    "S101",     # assert 检测
+    "S104",     # 绑定所有接口
+    "S608",     # SQL 注入：此处 placeholder 只含 '?'，无注入风险
+    "TD002",    # TODO 缺少作者
+    "TD003",    # TODO 缺少 issue 链接
+    "ASYNC240", # pathlib 在 asyncio 中写小文件是可接受的
+    "C901",     # 解析函数复杂度可接受
+    "PLR0913",  # 关键字参数数量限制
+    "T201",     # print() 是 CLI 出口点的有意行为
+    "TC001",    # 运行时 import 是必要的
+    "TC006",    # cast() 类型表达式无需引号
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff.lint.per-file-ignores]
+"main.py" = ["ANN"] # entry point, no need for annotations
+
+# ── mypy ──────────────────────────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_ignores = true
+strict = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_decorators = false

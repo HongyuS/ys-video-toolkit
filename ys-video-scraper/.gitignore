@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Data files
+*.db
+
+# Type checker / linter caches
+.mypy_cache/
+.ruff_cache/
+
+# Nuitka compilation artifacts
+*.build/
+*.dist/
+*.onefile-build/

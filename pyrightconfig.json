@@ -1,0 +1,18 @@
+{
+  "include": ["ys-video-scraper"],
+  "exclude": [
+    "ys-video-scraper/.venv",
+    "ys-video-scraper/__pycache__",
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.*"
+  ],
+  "venvPath": "ys-video-scraper",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict",
+  // default_factory=list 是惯用写法，Pyright 对裸 list 推断为 list[Unknown] 过于严格
+  "reportUnknownVariableType": "none",
+  "reportMissingImports": true,
+  "reportMissingModuleSource": false
+}
