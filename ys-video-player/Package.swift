@@ -6,15 +6,19 @@ let package = Package(
     name: "ys-video-player",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.0.0"),
+        .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.0.0")
     ],
     targets: [
         .target(
             name: "YSVideoPlayerCore",
             dependencies: [
-                .product(name: "SQLiteData", package: "sqlite-data"),
+                .product(name: "SQLiteData", package: "sqlite-data")
             ],
-            path: "Sources/Core"
+            path: "Sources/Core",
+            linkerSettings: [
+                .linkedFramework("AVKit"),
+                .linkedFramework("AVFoundation"),
+            ]
         ),
         .executableTarget(
             name: "YSVideoPlayer",

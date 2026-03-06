@@ -25,3 +25,5 @@ public struct Article {
 extension Article: Identifiable {
     public var id: Int { articleId }
 }
+
+extension Article: Hashable {}

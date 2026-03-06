@@ -33,7 +33,10 @@ public struct ContentView: View {
                             columns: columnCount,
                             spacing: 16
                         ) { article in
-                            VideoCardView(article: article)
+                            NavigationLink(value: article) {
+                                VideoCardView(article: article)
+                            }
+                            .buttonStyle(.plain)
                         }
                         .padding()
                     }
@@ -61,6 +64,9 @@ public struct ContentView: View {
                 .disabled(store.isRefreshing || store.state == .loading)
                 .keyboardShortcut("r", modifiers: .command)
             }
+        }
+        .navigationDestination(for: Article.self) { article in
+            VideoDetailView(article: article)
         }
         .navigationTitle("天空岛档案")
         .task {

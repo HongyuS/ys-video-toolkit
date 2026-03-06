@@ -38,9 +38,13 @@ public struct VideoCardView: View {
                 NSCursor.pop()
             }
         }
-        .onTapGesture {
-            if let url = URL(string: article.articleUrl) {
-                NSWorkspace.shared.open(url)
+        .contextMenu {
+            Button {
+                if let url = URL(string: article.articleUrl) {
+                    NSWorkspace.shared.open(url)
+                }
+            } label: {
+                Label("在浏览器中打开", systemImage: "safari")
             }
         }
         .accessibilityLabel(article.title)
