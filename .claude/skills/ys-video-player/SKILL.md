@@ -4,10 +4,44 @@ description: 天空岛档案 macOS SwiftUI 应用的开发、构建与测试指�
 compatibility: 需要 macOS 15+、Xcode（含 Swift 6.2 工具链）
 metadata:
   author: teyvat
-  version: "1.0"
+  version: "1.1"
 ---
 
 # ys-video-player 技能指南
+
+---
+
+## ⚠️ Agent 强制行为规范
+
+**每次修改代码之后，Agent 必须立即执行以下步骤，不得遗漏：**
+
+1. **用 `bash run.sh` 一步完成构建 + 组装 + 启动**，禁止拆分执行
+2. **修复编译错误后再返回**：如有报错，必须修复到 `Build complete!` 为止，才能停止
+3. **禁止静默完成**：不允许仅描述"已修改文件"后放弃控制权——用户需要看到验证结果
+
+```bash
+# ✅ 唯一正确的验证流程（构建 + 组装 Bundle + 启动）
+cd /Users/hongyushi/Data/Teyvat/ys-video-toolkit/ys-video-player
+bash run.sh
+```
+
+### ❌ 严禁的错误流程
+
+```bash
+# ❌ 错误！swift build 只更新 .build/debug/YSVideoPlayer 二进制
+# App Bundle (.build/debug/天空岛档案.app) 不会被更新
+swift build
+bash run.sh --no-build   # ← 启动的是旧 Bundle，新代码根本没有生效
+
+# ❌ 错误！同上
+swift build && bash run.sh --no-build
+```
+
+**原因**：`run.sh` 的组装步骤（`cp .build/debug/YSVideoPlayer → Bundle/Contents/MacOS/`）只在不加 `--no-build` 时执行。`swift build` 和 `run.sh --no-build` 是两个独立操作，前者不等于后者的前置步骤。
+
+`--no-build` 仅用于：**不修改代码**、只想重新打开已有 Bundle 时（如 App 意外退出需要重启）。
+
+---
 
 天空岛档案 — 原神官网视频浏览器，macOS 原生 SwiftUI 应用。
 
@@ -219,4 +253,101 @@ swift run YSVideoPlayer
 cd ../ys-video-scraper
 bash build.sh
 # 产物: dist/scraper
+```
+
+---
+
+## 调试与日志工作流
+
+### run.sh 已内置实时日志
+
+`run.sh` 内部同时启动 `log stream` 和 App，**终端直接可见所有系统日志**：
+
+```bash
+# 构建 + 组装 Bundle + 启动（日志实时到终端）
+cd ys-video-player
+bash run.sh
+
+# 仅调试不重新构建
+bash run.sh --no-build
+```
+
+`run.sh` 工作原理：
+
+1. `swift build` → 组装 `.build/debug/天空岛档案.app`
+2. 后台启动 `log stream --predicate 'process == "YSVideoPlayer"' --level debug`
+3. `open -W` 阻塞等待 App 退出
+4. App 退出后自动 `kill` 日志流进程
+
+### 手动查看日志（App 已在运行时）
+
+```bash
+# 实时流式输出 App 日志
+log stream --predicate 'process == "YSVideoPlayer"' --level debug
+
+# 查询最近 5 分钟的 fault/error
+log show --predicate 'process == "YSVideoPlayer"' --last 5m --style compact \
+  | grep -E "fault|error|SIGABRT|EXC_BAD|assert"
+```
+
+### 崩溃报告位置
+
+```
+/Library/Logs/DiagnosticReports/YSVideoPlayer_*.diag
+```
+
+---
+
+## 已知问题与解决方案
+
+### SwiftUI `VideoPlayer` 在 SPM 构建中崩溃
+
+**现象**：点击视频卡片后 App 立即崩溃，日志报：
+
+```
+failed to demangle superclass of VideoPlayerView from mangled name 'So12AVPlayerViewC': unknown error
+```
+
+**原因**：SwiftUI `VideoPlayer` 继承 `AVKit.AVPlayerView`，SPM 构建的二进制在运行时找不到父类，类注册失败。
+
+**解决方案**（已实施）：
+
+1. `Package.swift` 中为 `YSVideoPlayerCore` 显式链接 AVKit/AVFoundation：
+   ```swift
+   linkerSettings: [
+       .linkedFramework("AVKit"),
+       .linkedFramework("AVFoundation"),
+   ]
+   ```
+2. `VideoDetailView.swift` 用 `NSViewRepresentable` 包裹 `AVPlayerView`，完全绕开 SwiftUI `VideoPlayer`：
+   ```swift
+   private struct AVPlayerViewRepresentable: NSViewRepresentable {
+       let player: AVPlayer
+       func makeNSView(context: Context) -> AVPlayerView {
+           let view = AVPlayerView()
+           view.player = player
+           view.controlsStyle = .inline
+           return view
+       }
+       func updateNSView(_ nsView: AVPlayerView, context: Context) {
+           nsView.player = player
+       }
+   }
+   ```
+
+> **结论**：在此项目中，凡需要视频播放器，均使用 `AVPlayerViewRepresentable`，禁止使用 SwiftUI `VideoPlayer`。
+
+### `navigationDestination` 必须挂在导航栈视图上
+
+**错误做法**：将 `.navigationDestination` 放在 `ScrollView` 或 `WaterfallGrid` 内部 → 崩溃。
+
+**正确做法**：挂在 `Group`（`NavigationStack` 的直接子视图）的修饰符链上，与 `.navigationTitle` 同级：
+
+```swift
+// ✅ 正确
+Group { ... }
+    .navigationDestination(for: Article.self) { article in
+        VideoDetailView(article: article)
+    }
+    .navigationTitle("天空岛档案")
 ```
