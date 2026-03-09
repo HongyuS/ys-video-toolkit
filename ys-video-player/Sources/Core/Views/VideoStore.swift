@@ -62,7 +62,7 @@ public final class VideoStore {
             let dbQueue = try DatabaseQueue(path: dbURL.path)
             articles = try dbQueue.read { db in
                 try Article
-                    .order { $0.articleId.desc() }
+                    .order { $0.publishTime.desc() }
                     .fetchAll(db)
             }
             state = articles.isEmpty ? .empty : .loaded
