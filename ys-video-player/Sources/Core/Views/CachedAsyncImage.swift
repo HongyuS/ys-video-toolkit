@@ -3,7 +3,8 @@ import SwiftUI
 
 public struct CachedAsyncImage: View {
     let urlString: String?
-    @State private var imageData: Data?
+    /// 直接缓存解码后的 NSImage，避免在 body 里重复 NSImage(data:)
+    @State private var image: NSImage?
     @State private var isLoading = false
 
     public init(url: String?) {
@@ -12,10 +13,10 @@ public struct CachedAsyncImage: View {
 
     public var body: some View {
         Group {
-            if let imageData, let nsImage = NSImage(data: imageData) {
-                Image(nsImage: nsImage)
+            if let image {
+                Image(nsImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .scaledToFill()
             } else if isLoading {
                 Rectangle()
                     .fill(.quaternary)
@@ -33,7 +34,7 @@ public struct CachedAsyncImage: View {
         .task(id: urlString) {
             guard let urlString, !urlString.isEmpty else { return }
             isLoading = true
-            imageData = await ImageCacheService.shared.imageData(for: urlString)
+            image = await ImageCacheService.shared.image(for: urlString)
             isLoading = false
         }
     }

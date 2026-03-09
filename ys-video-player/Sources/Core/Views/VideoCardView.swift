@@ -4,15 +4,41 @@ import SwiftUI
 public struct VideoCardView: View {
     let article: Article
     @State private var isHovering = false
+    @State private var coverImage: NSImage?
 
     public init(article: Article) {
         self.article = article
     }
 
+    /// 容器宽高比：使用图片自然比例，但最高不超过正方形（1:1）
+    /// - 宽图（16:9、21:9）→ 保持自然宽高比，完整显示
+    /// - 方图（1:1）→ 正方形
+    /// - 竖图（9:16）→ 强制为 1:1 正方形，图片 scaledToFit 后两侧留空
+    private var containerRatio: CGFloat {
+        guard let img = coverImage, img.size.height > 0 else { return 16.0 / 9.0 }
+        return max(img.size.width / img.size.height, 1.0)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CachedAsyncImage(url: article.videoCover)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            // Color.clear 定义正确的比例框架；overlay 在 bounds 内渲染图片
+            Color.clear
+                .aspectRatio(containerRatio, contentMode: .fit)
+                .overlay {
+                    if let image = coverImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()  // 永不裁切，完整显示
+                    } else {
+                        Rectangle()
+                            .fill(.quaternary)
+                            .overlay {
+                                Image(systemName: "photo")
+                                    .font(.title2)
+                                    .foregroundStyle(.secondary)
+                            }
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
             Text(article.title)
@@ -48,10 +74,13 @@ public struct VideoCardView: View {
             }
         }
         .accessibilityLabel(article.title)
+        .task {
+            guard let urlString = article.videoCover, !urlString.isEmpty else { return }
+            coverImage = await ImageCacheService.shared.image(for: urlString)
+        }
     }
 
     private func formatDate(_ raw: String) -> String {
-        // publish_time 格式为 "2024-01-15 12:00:00"，展示日期部分
         if let spaceIndex = raw.firstIndex(of: " ") {
             return String(raw[raw.startIndex..<spaceIndex])
         }
