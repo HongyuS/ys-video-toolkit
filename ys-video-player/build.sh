@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
-# build.sh — 编译 scraper 二进制并打包天空岛档案 macOS App Bundle
+# build.sh — 编译 scraper 二进制并准备 SwiftPM 自动生成的 macOS App Bundle
+#
+# 说明：这是 App Bundle 的唯一准备入口；`run.sh` 在需要构建时会复用本脚本。
 #
 # 用法：
-#   bash build.sh           # Release 构建
-#   bash build.sh --debug   # Debug 构建（跳过 scraper 编译，Debug 构建可更快）
+#   bash build.sh           # Release 构建并同步 scraper 到 SwiftPM App Bundle
+#   bash build.sh --debug   # Debug 构建并同步 scraper（默认跳过 scraper 编译，可更快）
 #
 # 产物：
-#   dist/天空岛档案.app
+#   .build/<config>/<CFBundleName>.app
+#
+# 说明：
+#   在 Apple Silicon 上，`.build/debug` / `.build/release` 通常是指向
+#   `.build/arm64-apple-macosx/<config>` 的符号链接。
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLAYER_DIR="$REPO_ROOT/ys-video-player"
 SCRAPER_DIR="$REPO_ROOT/ys-video-scraper"
-DIST_DIR="$PLAYER_DIR/dist"
-APP_NAME="天空岛档案"
-APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
-EXECUTABLE="YSVideoPlayer"
+source "$PLAYER_DIR/scripts/app_bundle_metadata.sh"
+load_app_metadata "$PLAYER_DIR"
 
 # ── 参数解析 ──────────────────────────────────────────────────────────────────
 BUILD_CONFIG="release"
@@ -32,9 +36,22 @@ for arg in "$@"; do
 done
 
 echo "═══════════════════════════════════════════════"
-echo "  🏗  天空岛档案 — App Bundle 构建脚本"
+echo "  🏗  $APP_DISPLAY_NAME — SwiftPM App Bundle 准备脚本"
 echo "  配置: $BUILD_CONFIG"
 echo "═══════════════════════════════════════════════"
+
+app_bundle_path() {
+    app_bundle_path_for_config "$PLAYER_DIR" "$BUILD_CONFIG"
+}
+
+sync_scraper_into_bundle() {
+    local bundle target_path
+    bundle="$(app_bundle_path)"
+    target_path="$bundle/Contents/MacOS/scraper"
+    cp "$SCRAPER_BIN" "$target_path"
+    chmod +x "$target_path"
+    echo "    ✓ scraper:  Contents/MacOS/scraper"
+}
 
 # ── 1. 编译 scraper 二进制 ────────────────────────────────────────────────────
 if [ "$SKIP_SCRAPER" = true ]; then
@@ -67,7 +84,7 @@ fi
 
 # ── 2. 构建 Swift App ─────────────────────────────────────────────────────────
 echo ""
-echo ">>> [2/3] 构建 YSVideoPlayer ($BUILD_CONFIG)..."
+echo ">>> [2/3] 构建 $EXECUTABLE ($BUILD_CONFIG)..."
 cd "$PLAYER_DIR"
 
 CONFIG_FLAG=""
@@ -76,33 +93,20 @@ if [ "$BUILD_CONFIG" = "release" ]; then
 fi
 
 # shellcheck disable=SC2086
-swift build $CONFIG_FLAG --product YSVideoPlayer
+swift build $CONFIG_FLAG --product "$EXECUTABLE"
 echo "    ✓ Swift 构建完成"
 
-# ── 3. 组装 App Bundle ───────────────────────────────────────────────────────
+APP_BUNDLE="$(app_bundle_path)"
+if [ ! -d "$APP_BUNDLE" ]; then
+    echo "错误: SwiftPM 未生成 App Bundle: $APP_BUNDLE"
+    exit 1
+fi
+
+# ── 3. 同步 scraper 到 SwiftPM App Bundle ────────────────────────────────────
 echo ""
-echo ">>> [3/3] 组装 App Bundle..."
-
-# 清理旧 bundle
-rm -rf "$APP_BUNDLE"
-
-# 创建目录结构
-mkdir -p "$APP_BUNDLE/Contents/MacOS"
-mkdir -p "$APP_BUNDLE/Contents/Resources"
-
-# 拷贝主可执行文件
-BUILT_EXEC="$PLAYER_DIR/.build/$BUILD_CONFIG/$EXECUTABLE"
-cp "$BUILT_EXEC" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE"
-echo "    ✓ 主程序: Contents/MacOS/$EXECUTABLE"
-
-# 嵌入 scraper 二进制到 MacOS 目录（程序查找路径之一）
-cp "$SCRAPER_BIN" "$APP_BUNDLE/Contents/MacOS/scraper"
-chmod +x "$APP_BUNDLE/Contents/MacOS/scraper"
-echo "    ✓ scraper:  Contents/MacOS/scraper"
-
-# 拷贝 Info.plist
-cp "$PLAYER_DIR/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-echo "    ✓ Info.plist"
+echo ">>> [3/3] 同步 scraper 到 SwiftPM App Bundle..."
+sync_scraper_into_bundle
+print_bundle_symlink_note "$APP_BUNDLE"
 
 # ── 完成 ──────────────────────────────────────────────────────────────────────
 echo ""

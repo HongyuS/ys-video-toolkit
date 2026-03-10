@@ -4,7 +4,7 @@ description: 原神官网视频信息抓取工具（Python + Nuitka），负责�
 compatibility: 需要 Python 3.12+、uv 包管理器、Nuitka（仅编译时）
 metadata:
   author: teyvat
-  version: "1.0"
+  version: "1.1"
 ---
 
 # ys-video-scraper 技能指南
@@ -107,6 +107,15 @@ bash build.sh
 3. **stderr**: 进度/日志信息（可忽略）
 4. **退出码**: 0 成功，1 失败
 5. **数据库锁**: scraper 运行期间会持有 SQLite 写锁，GUI 应在 scraper 完成后再读取数据库
+
+### 与 ys-video-player 的最新打包约定
+
+- `ys-video-player` **不再手动组装 `dist/天空岛档案.app`**
+- scraper 的职责仍然不变：产出 `dist/scraper`
+- `ys-video-player/build.sh` / `ys-video-player/run.sh` 会把该二进制同步到 SwiftPM 自动生成的 App Bundle：
+  - `.build/debug/天空岛档案.app/Contents/MacOS/scraper`
+  - `.build/release/天空岛档案.app/Contents/MacOS/scraper`
+- 因此，若 Agent 在调试播放器联调问题，应该优先确认 `ys-video-scraper/dist/scraper` 是否已更新，而不是去查一个独立的 `dist/*.app`
 
 ## 代码质量
 

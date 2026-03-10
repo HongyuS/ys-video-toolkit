@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# run.sh — 开发期一键构建并运行天空岛档案（Debug 模式）
+# run.sh — 开发期一键准备并运行 macOS App（Debug 模式）
 #
 # 用法：
-#   bash run.sh                 # 构建 + 运行 App
+#   bash run.sh                 # 准备 Debug App Bundle + 运行 App
+#   bash run.sh --build-only    # 仅准备 Debug App Bundle，不启动
 #   bash run.sh --no-build      # 直接运行上次构建的 App
 #
 # 前提条件：
@@ -12,48 +13,25 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-SCRAPER_BIN="$REPO_ROOT/ys-video-scraper/dist/scraper"
+source "$SCRIPT_DIR/scripts/app_bundle_metadata.sh"
+load_app_metadata "$SCRIPT_DIR"
 
-# 自动寻找 scraper
-if [ -f "$SCRAPER_BIN" ] && [ -x "$SCRAPER_BIN" ]; then
-    export SCRAPER_PATH="$SCRAPER_BIN"
-    echo ">>> SCRAPER_PATH=$SCRAPER_PATH"
-else
-    echo "警告: 未找到 scraper 二进制 ($SCRAPER_BIN)"
-    echo "      请先运行: cd ../ys-video-scraper && bash build.sh"
-fi
-
-APP_NAME="天空岛档案"
-APP_BUNDLE="$SCRIPT_DIR/.build/debug/$APP_NAME.app"
-EXECUTABLE="YSVideoPlayer"
+APP_BUNDLE="$(app_bundle_path_for_config "$SCRIPT_DIR" "debug")"
 
 cd "$SCRIPT_DIR"
 
 SKIP_BUILD=false
+BUILD_ONLY=false
 for arg in "$@"; do
-    [ "$arg" = "--no-build" ] && SKIP_BUILD=true
+    case "$arg" in
+    --no-build) SKIP_BUILD=true ;;
+    --build-only) BUILD_ONLY=true ;;
+    esac
 done
 
 if [ "$SKIP_BUILD" = false ]; then
-    echo ">>> 构建 YSVideoPlayer (debug)..."
-    swift build --product YSVideoPlayer
-    echo ">>> 构建完成"
-
-    # 组装 App Bundle
-    echo ">>> 组装 App Bundle..."
-    rm -rf "$APP_BUNDLE"
-    mkdir -p "$APP_BUNDLE/Contents/MacOS"
-    mkdir -p "$APP_BUNDLE/Contents/Resources"
-    cp ".build/debug/$EXECUTABLE" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE"
-    cp "$SCRIPT_DIR/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-
-    # 嵌入 scraper（可选）
-    if [ -n "${SCRAPER_PATH:-}" ] && [ -f "$SCRAPER_PATH" ]; then
-        cp "$SCRAPER_PATH" "$APP_BUNDLE/Contents/MacOS/scraper"
-        chmod +x "$APP_BUNDLE/Contents/MacOS/scraper"
-    fi
-    echo ">>> App Bundle 组装完成: $APP_BUNDLE"
+    echo ">>> 准备 $APP_DISPLAY_NAME 的 Debug App Bundle..."
+    bash "$SCRIPT_DIR/build.sh" --debug
 fi
 
 if [ ! -d "$APP_BUNDLE" ]; then
@@ -61,7 +39,14 @@ if [ ! -d "$APP_BUNDLE" ]; then
     exit 1
 fi
 
-echo ">>> 启动 ${APP_NAME}（日志实时输出到终端）..."
+print_bundle_symlink_note "$APP_BUNDLE"
+
+if [ "$BUILD_ONLY" = true ]; then
+    echo ">>> 已完成 Debug App Bundle 准备，按要求不启动 App"
+    exit 0
+fi
+
+echo ">>> 启动 ${APP_DISPLAY_NAME}（日志实时输出到终端）..."
 echo "──────────────────────────────────────────"
 
 # 杀掉可能残留的旧进程

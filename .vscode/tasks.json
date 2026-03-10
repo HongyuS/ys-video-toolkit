@@ -1,0 +1,134 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "ys-video-player: Build Debug SwiftPM App",
+            "type": "shell",
+            "command": "swift",
+            "args": [
+                "build",
+                "--product",
+                "YSVideoPlayer"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "group": "build",
+            "problemMatcher": [
+                "$swiftc"
+            ]
+        },
+        {
+            "label": "ys-video-player: Build Release SwiftPM App",
+            "type": "shell",
+            "command": "swift",
+            "args": [
+                "build",
+                "-c",
+                "release",
+                "--product",
+                "YSVideoPlayer"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "problemMatcher": [
+                "$swiftc"
+            ]
+        },
+        {
+            "label": "ys-video-player: Build Debug App Bundle",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "run.sh",
+                "--build-only"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ys-video-player: Build and Run Debug App",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "run.sh"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ys-video-player: Reopen Debug App",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "run.sh",
+                "--no-build"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ys-video-player: Test",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "test.sh"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "ys-video-player: Test Coverage",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "test.sh",
+                "--coverage"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "ys-video-player: Prepare Debug SwiftPM App",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "build.sh",
+                "--debug"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ys-video-player: Prepare Release SwiftPM App",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "build.sh"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

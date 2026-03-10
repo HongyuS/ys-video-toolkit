@@ -4,7 +4,7 @@ description: 天空岛档案 macOS SwiftUI 应用的开发、构建与测试指�
 compatibility: 需要 macOS 15+、Xcode（含 Swift 6.2 工具链）
 metadata:
   author: teyvat
-  version: "1.1"
+  version: "1.2"
 ---
 
 # ys-video-player 技能指南
@@ -15,21 +15,30 @@ metadata:
 
 **每次修改代码之后，Agent 必须立即执行以下步骤，不得遗漏：**
 
-1. **用 `bash run.sh` 一步完成构建 + 组装 + 启动**，禁止拆分执行
+1. **用 `bash run.sh` 一步完成构建 + 启动**，禁止把 `swift build` 与 `run.sh --no-build` 拆开当作等价流程
 2. **修复编译错误后再返回**：如有报错，必须修复到 `Build complete!` 为止，才能停止
 3. **禁止静默完成**：不允许仅描述"已修改文件"后放弃控制权——用户需要看到验证结果
 
 ```bash
-# ✅ 唯一正确的验证流程（构建 + 组装 Bundle + 启动）
+# ✅ 唯一正确的验证流程（构建 + 启动 SwiftPM 自动生成的 App Bundle）
 cd /Users/hongyushi/Data/Teyvat/ys-video-toolkit/ys-video-player
 bash run.sh
+```
+
+```bash
+# ✅ 只更新开发期 App Bundle，不启动窗口
+cd /Users/hongyushi/Data/Teyvat/ys-video-toolkit/ys-video-player
+bash run.sh --build-only
+
+# ✅ 统一测试入口
+cd /Users/hongyushi/Data/Teyvat/ys-video-toolkit/ys-video-player
+bash test.sh
 ```
 
 ### ❌ 严禁的错误流程
 
 ```bash
-# ❌ 错误！swift build 只更新 .build/debug/YSVideoPlayer 二进制
-# App Bundle (.build/debug/天空岛档案.app) 不会被更新
+# ❌ 错误！不要把“构建二进制”和“运行已有 Bundle”拼成伪工作流
 swift build
 bash run.sh --no-build   # ← 启动的是旧 Bundle，新代码根本没有生效
 
@@ -37,9 +46,18 @@ bash run.sh --no-build   # ← 启动的是旧 Bundle，新代码根本没有生
 swift build && bash run.sh --no-build
 ```
 
-**原因**：`run.sh` 的组装步骤（`cp .build/debug/YSVideoPlayer → Bundle/Contents/MacOS/`）只在不加 `--no-build` 时执行。`swift build` 和 `run.sh --no-build` 是两个独立操作，前者不等于后者的前置步骤。
+**原因**：当前项目只认 **SwiftPM 自动生成的 App Bundle**（`.build/<config>/天空岛档案.app`）。`run.sh` / `build.sh` 会在该 Bundle 内同步 `scraper`，而 `swift build` 本身不保证你重新打开的是最新、已同步依赖的 Bundle。
 
 `--no-build` 仅用于：**不修改代码**、只想重新打开已有 Bundle 时（如 App 意外退出需要重启）。
+
+### ✅ 当前唯一认可的 Bundle 约定
+
+- **开发/调试 Bundle**：`.build/debug/天空岛档案.app`
+- **发布 Bundle**：`.build/release/天空岛档案.app`
+- 在 Apple Silicon 上，`.build/debug` / `.build/release` 往往是指向 `.build/arm64-apple-macosx/<config>` 的符号链接
+- **不再手动组装 `dist/天空岛档案.app`**
+- `build.sh` 是 **唯一** 的 Bundle 准备入口；`run.sh` 在需要构建时会复用 `build.sh --debug`
+- `build.sh` / `run.sh` 只会对 SwiftPM 自动生成的 Bundle 做“补同步 scraper”这一步
 
 ---
 
@@ -104,14 +122,19 @@ ys-video-player/
 # 解析依赖
 swift package resolve
 
-# 构建
-swift build
+# 构建 Debug/Release 二进制（主要供编辑器调试任务使用）
+swift build --product YSVideoPlayer
+swift build -c release --product YSVideoPlayer
 
-# 运行
-swift run YSVideoPlayer
+# 统一测试入口
+bash test.sh
 
-# 发布构建
-swift build -c release
+# 准备 SwiftPM 自动生成的 App Bundle
+bash build.sh --debug
+bash build.sh
+
+# 开发期运行（推荐）
+bash run.sh
 ```
 
 ### 使用 Xcode CLI 工具
@@ -139,14 +162,20 @@ Xcode 会自动识别 SPM 项目结构，支持预览、调试等全部功能。
 ### 运行测试
 
 ```bash
-# Swift CLI
-swift test
+# 推荐：统一测试入口
+bash test.sh
+
+# 带覆盖率
+bash test.sh --coverage
+
+# 运行特定测试
+bash test.sh --filter ImageCache
 
 # Xcode CLI
 xcodebuild test -scheme YSVideoPlayerTests -destination 'platform=macOS'
 
-# 运行特定测试
-swift test --filter "ImageCache"
+# 直接使用 Swift CLI（仅在明确需要时）
+swift test --parallel
 ```
 
 ### 编写测试
@@ -205,8 +234,9 @@ let articles = try dbQueue.read { db in
 ### 二进制查找顺序
 
 1. 环境变量 `SCRAPER_PATH`
-2. Bundle 资源
-3. 开发路径 `../ys-video-scraper/dist/scraper`
+2. App Bundle 同目录（`Contents/MacOS/scraper`）
+3. Bundle 资源
+4. 开发路径 `../ys-video-scraper/dist/scraper`
 
 ### 调用方式
 
@@ -255,6 +285,13 @@ bash build.sh
 # 产物: dist/scraper
 ```
 
+### VS Code / Agent 推荐入口
+
+- 默认构建任务：`ys-video-player: Build Debug App Bundle`
+- 调试前置任务：`ys-video-player: Build Debug SwiftPM App`
+- 测试任务：`ys-video-player: Test`
+- 如需只准备 Bundle，不启动 UI，优先使用 `bash run.sh --build-only`
+
 ---
 
 ## 调试与日志工作流
@@ -264,9 +301,12 @@ bash build.sh
 `run.sh` 内部同时启动 `log stream` 和 App，**终端直接可见所有系统日志**：
 
 ```bash
-# 构建 + 组装 Bundle + 启动（日志实时到终端）
+# 构建 + 启动 SwiftPM 自动生成的 App Bundle（日志实时到终端）
 cd ys-video-player
 bash run.sh
+
+# 只更新 Bundle，不启动
+bash run.sh --build-only
 
 # 仅调试不重新构建
 bash run.sh --no-build
@@ -274,7 +314,7 @@ bash run.sh --no-build
 
 `run.sh` 工作原理：
 
-1. `swift build` → 组装 `.build/debug/天空岛档案.app`
+1. 调用 `build.sh --debug`，统一完成 Debug Bundle 准备与 scraper 同步
 2. 后台启动 `log stream --predicate 'process == "YSVideoPlayer"' --level debug`
 3. `open -W` 阻塞等待 App 退出
 4. App 退出后自动 `kill` 日志流进程
