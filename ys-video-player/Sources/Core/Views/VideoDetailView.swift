@@ -295,6 +295,7 @@ public struct VideoDetailView: View {
                     CachedAsyncImage(
                         url: article.videoCover,
                         preferredName: article.title,
+                        publishedAt: article.publishTime,
                         maxPixelSize: 1600
                     )
                     .overlay {

@@ -80,6 +80,7 @@ public struct VideoCardView: View {
             coverImage = await ImageCacheService.shared.image(
                 for: urlString,
                 preferredName: article.title,
+                publishedAt: article.publishTime,
                 maxPixelSize: Self.thumbnailMaxPixelSize
             )
         }

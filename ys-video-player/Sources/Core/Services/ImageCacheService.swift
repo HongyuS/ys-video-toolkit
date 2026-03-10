@@ -28,6 +28,7 @@ public actor ImageCacheService {
 
     private let cacheDirectory: URL
     private let manifestURL: URL
+    private let legacyCacheDirectories: [URL]
     private var manifest: [String: ImageCacheManifestEntry] = [:]
 
     // MARK: - NSCache 配置
@@ -53,15 +54,22 @@ public actor ImageCacheService {
     init() {
         self.cacheDirectory = AppPaths.cacheDirectory
         self.manifestURL = AppPaths.cacheDirectory.appendingPathComponent("manifest.json")
+        self.legacyCacheDirectories = [AppPaths.legacyCacheDirectory].filter {
+            $0.standardizedFileURL != AppPaths.cacheDirectory.standardizedFileURL
+        }
         try? FileManager.default.createDirectory(
             at: cacheDirectory,
             withIntermediateDirectories: true
         )
-        if let data = try? Data(contentsOf: manifestURL),
-            let decoded = try? JSONDecoder().decode(
-                [String: ImageCacheManifestEntry].self, from: data)
-        {
-            manifest = decoded
+
+        manifest = Self.loadManifest(from: manifestURL)
+
+        for legacyDirectory in legacyCacheDirectories {
+            let legacyManifestURL = legacyDirectory.appendingPathComponent("manifest.json")
+            for (key, value) in Self.loadManifest(from: legacyManifestURL)
+            where manifest[key] == nil {
+                manifest[key] = value
+            }
         }
     }
 
@@ -71,13 +79,19 @@ public actor ImageCacheService {
     public func image(
         for urlString: String,
         preferredName: String? = nil,
+        publishedAt: String? = nil,
         maxPixelSize: CGFloat? = nil
     ) async -> NSImage? {
         let cacheKey = imageCacheKey(for: urlString, maxPixelSize: maxPixelSize)
         if let cached = imageCache.object(forKey: cacheKey) {
             return cached
         }
-        guard let data = await imageData(for: urlString, preferredName: preferredName),
+        guard
+            let data = await imageData(
+                for: urlString,
+                preferredName: preferredName,
+                publishedAt: publishedAt
+            ),
             let nsImage = decodedImage(from: data, maxPixelSize: maxPixelSize)
         else { return nil }
         // 使用图片像素数作为成本，用于 NSCache LRU 淘汰计算
@@ -121,7 +135,11 @@ public actor ImageCacheService {
     }
 
     /// 获取图片原始数据（内存 → 磁盘 → 网络）
-    public func imageData(for urlString: String, preferredName: String? = nil) async -> Data? {
+    public func imageData(
+        for urlString: String,
+        preferredName: String? = nil,
+        publishedAt: String? = nil
+    ) async -> Data? {
         let cacheKey = urlString as NSString
 
         // 1. 内存缓存检查（NSCache）
@@ -131,8 +149,12 @@ public actor ImageCacheService {
 
         // 2. manifest 命中
         if let manifestEntry = manifest[urlString] {
-            let manifestFileURL = cacheDirectory.appendingPathComponent(manifestEntry.fileName)
-            if let data = try? Data(contentsOf: manifestFileURL) {
+            if let data = loadCachedData(
+                for: urlString,
+                manifestEntry: manifestEntry,
+                preferredName: preferredName,
+                publishedAt: publishedAt
+            ) {
                 rawDataCache.setObject(data as NSData, forKey: cacheKey, cost: data.count)
                 return data
             }
@@ -141,13 +163,19 @@ public actor ImageCacheService {
         }
 
         // 3. 磁盘缓存检查（新文件名 / URL 文件名 / 旧哈希文件）
-        for candidateURL in cacheCandidateFileURLs(for: urlString, preferredName: preferredName) {
+        for candidateURL in cacheCandidateFileURLs(
+            for: urlString,
+            preferredName: preferredName,
+            publishedAt: publishedAt
+        ) {
             if let data = try? Data(contentsOf: candidateURL) {
                 rawDataCache.setObject(data as NSData, forKey: cacheKey, cost: data.count)
-                updateManifest(
+                migrateCachedData(
                     for: urlString,
-                    fileName: candidateURL.lastPathComponent,
+                    data: data,
+                    sourceURL: candidateURL,
                     preferredName: preferredName,
+                    publishedAt: publishedAt,
                     byteSize: data.count
                 )
                 return data
@@ -161,7 +189,11 @@ public actor ImageCacheService {
             guard let httpResponse = response as? HTTPURLResponse,
                 (200...299).contains(httpResponse.statusCode)
             else { return nil }
-            let fileURL = cacheFileURL(for: urlString, preferredName: preferredName)
+            let fileURL = cacheFileURL(
+                for: urlString,
+                preferredName: preferredName,
+                publishedAt: publishedAt
+            )
             try? FileManager.default.createDirectory(
                 at: cacheDirectory,
                 withIntermediateDirectories: true
@@ -171,6 +203,7 @@ public actor ImageCacheService {
                 for: urlString,
                 fileName: fileURL.lastPathComponent,
                 preferredName: preferredName,
+                publishedAt: publishedAt,
                 byteSize: data.count
             )
             // 存入内存缓存
@@ -230,16 +263,32 @@ public actor ImageCacheService {
         return "\(urlString)#thumb:\(Int(maxPixelSize.rounded(.up)))" as NSString
     }
 
-    func cacheFileURL(for urlString: String, preferredName: String? = nil) -> URL {
-        let filename = cacheFileName(for: urlString, preferredName: preferredName)
+    func cacheFileURL(
+        for urlString: String,
+        preferredName: String? = nil,
+        publishedAt: String? = nil
+    ) -> URL {
+        let filename = cacheFileName(
+            for: urlString,
+            preferredName: preferredName,
+            publishedAt: publishedAt
+        )
         return cacheDirectory.appendingPathComponent(filename)
     }
 
-    func cacheFileName(for urlString: String, preferredName: String? = nil) -> String {
+    func cacheFileName(
+        for urlString: String,
+        preferredName: String? = nil,
+        publishedAt: String? = nil
+    ) -> String {
         let shortHash = shortHash(for: urlString)
+        let datePrefix = publishedDatePrefix(from: publishedAt)
 
         guard let url = URL(string: urlString) else {
-            return "image-\(shortHash).bin"
+            let fallbackStem = [datePrefix, "image", shortHash]
+                .compactMap { $0 }
+                .joined(separator: "-")
+            return "\(fallbackStem).bin"
         }
 
         let derivedName = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -250,8 +299,11 @@ public actor ImageCacheService {
             fallback: url.host ?? "image"
         )
         let ext = normalizedExtension(from: url.pathExtension)
+        let stem = [datePrefix, baseName, shortHash]
+            .compactMap { $0 }
+            .joined(separator: "-")
 
-        return "\(baseName)-\(shortHash).\(ext)"
+        return "\(stem).\(ext)"
     }
 
     private func normalizedExtension(from pathExtension: String) -> String {
@@ -279,31 +331,180 @@ public actor ImageCacheService {
         return String(hash.prefix(12))
     }
 
-    private func cacheCandidateFileURLs(for urlString: String, preferredName: String?) -> [URL] {
-        var candidates: [URL] = []
-
-        let preferredURL = cacheFileURL(for: urlString, preferredName: preferredName)
-        candidates.append(preferredURL)
-
-        let defaultReadableURL = cacheFileURL(for: urlString, preferredName: nil)
-        if defaultReadableURL != preferredURL {
-            candidates.append(defaultReadableURL)
+    private func publishedDatePrefix(from publishedAt: String?) -> String? {
+        guard
+            let publishedAt,
+            !publishedAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return nil
         }
 
-        candidates.append(legacyCacheFileURL(for: urlString))
+        let leadingToken =
+            publishedAt
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .whitespacesAndNewlines)
+            .first?
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ".", with: "-")
+
+        guard let leadingToken, !leadingToken.isEmpty else {
+            return nil
+        }
+
+        let sanitized = sanitizedFilenameComponent(leadingToken, fallback: "")
+        return sanitized.isEmpty ? nil : sanitized
+    }
+
+    private func cacheCandidateFileURLs(
+        for urlString: String,
+        preferredName: String?,
+        publishedAt: String?
+    ) -> [URL] {
+        let directories = [cacheDirectory] + legacyCacheDirectories
+        let filenames = cacheCandidateFilenames(
+            for: urlString,
+            preferredName: preferredName,
+            publishedAt: publishedAt
+        )
+
+        var seenPaths = Set<String>()
+        var candidates: [URL] = []
+
+        for directory in directories {
+            for filename in filenames {
+                let candidate = directory.appendingPathComponent(filename)
+                let path = candidate.standardizedFileURL.path
+                if seenPaths.insert(path).inserted {
+                    candidates.append(candidate)
+                }
+            }
+        }
+
         return candidates
+    }
+
+    private func cacheCandidateFilenames(
+        for urlString: String,
+        preferredName: String?,
+        publishedAt: String?
+    ) -> [String] {
+        var candidates: [String] = []
+
+        func appendCandidate(_ filename: String) {
+            guard !candidates.contains(filename) else { return }
+            candidates.append(filename)
+        }
+
+        appendCandidate(
+            cacheFileName(
+                for: urlString,
+                preferredName: preferredName,
+                publishedAt: publishedAt
+            )
+        )
+
+        if publishedDatePrefix(from: publishedAt) != nil {
+            appendCandidate(cacheFileName(for: urlString, preferredName: preferredName))
+        }
+
+        if preferredName != nil {
+            appendCandidate(
+                cacheFileName(
+                    for: urlString,
+                    publishedAt: publishedAt
+                )
+            )
+        }
+
+        if preferredName != nil || publishedDatePrefix(from: publishedAt) != nil {
+            appendCandidate(cacheFileName(for: urlString))
+        }
+
+        appendCandidate(legacyCacheFileName(for: urlString))
+        return candidates
+    }
+
+    private func loadCachedData(
+        for urlString: String,
+        manifestEntry: ImageCacheManifestEntry,
+        preferredName: String?,
+        publishedAt: String?
+    ) -> Data? {
+        let manifestURLs = [cacheDirectory] + legacyCacheDirectories
+        for directory in manifestURLs {
+            let fileURL = directory.appendingPathComponent(manifestEntry.fileName)
+            if let data = try? Data(contentsOf: fileURL) {
+                migrateCachedData(
+                    for: urlString,
+                    data: data,
+                    sourceURL: fileURL,
+                    preferredName: preferredName,
+                    publishedAt: publishedAt,
+                    byteSize: data.count
+                )
+                return data
+            }
+        }
+
+        return nil
+    }
+
+    private func migrateCachedData(
+        for urlString: String,
+        data: Data,
+        sourceURL: URL,
+        preferredName: String?,
+        publishedAt: String?,
+        byteSize: Int
+    ) {
+        let destinationURL = cacheFileURL(
+            for: urlString,
+            preferredName: preferredName,
+            publishedAt: publishedAt
+        )
+
+        try? FileManager.default.createDirectory(
+            at: cacheDirectory,
+            withIntermediateDirectories: true
+        )
+
+        if sourceURL.standardizedFileURL != destinationURL.standardizedFileURL {
+            if !FileManager.default.fileExists(atPath: destinationURL.path) {
+                try? data.write(to: destinationURL, options: .atomic)
+            }
+            if sourceURL.deletingLastPathComponent().standardizedFileURL
+                != cacheDirectory.standardizedFileURL
+            {
+                try? FileManager.default.removeItem(at: sourceURL)
+            }
+        }
+
+        updateManifest(
+            for: urlString,
+            fileName: destinationURL.lastPathComponent,
+            preferredName: preferredName,
+            publishedAt: publishedAt,
+            byteSize: byteSize
+        )
     }
 
     private func updateManifest(
         for urlString: String,
         fileName: String,
         preferredName: String?,
+        publishedAt: String?,
         byteSize: Int
     ) {
         manifest[urlString] = ImageCacheManifestEntry(
             originalURL: urlString,
             fileName: fileName,
-            displayName: preferredName,
+            displayName: [publishedDatePrefix(from: publishedAt), preferredName]
+                .compactMap { value in
+                    guard let value else { return nil }
+                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return trimmed.isEmpty ? nil : trimmed
+                }
+                .joined(separator: " "),
             byteSize: byteSize,
             updatedAt: Date()
         )
@@ -321,10 +522,22 @@ public actor ImageCacheService {
         try data.write(to: manifestURL, options: .atomic)
     }
 
-    private func legacyCacheFileURL(for urlString: String) -> URL {
+    private static func loadManifest(from url: URL) -> [String: ImageCacheManifestEntry] {
+        guard
+            let data = try? Data(contentsOf: url),
+            let decoded = try? JSONDecoder().decode(
+                [String: ImageCacheManifestEntry].self, from: data)
+        else {
+            return [:]
+        }
+
+        return decoded
+    }
+
+    private func legacyCacheFileName(for urlString: String) -> String {
         let hash = SHA256.hash(data: Data(urlString.utf8))
             .map { String(format: "%02x", $0) }
             .joined()
-        return cacheDirectory.appendingPathComponent(hash)
+        return hash
     }
 }

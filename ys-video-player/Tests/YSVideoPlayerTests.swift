@@ -13,6 +13,13 @@ import Testing
     let url = AppPaths.cacheDirectory
     #expect(url.lastPathComponent == "covers")
     #expect(url.path.contains("YSVideoPlayer"))
+    #expect(url.path.contains("Application Support"))
+}
+
+@Test func appPathsLegacyCacheDirectory() {
+    let url = AppPaths.legacyCacheDirectory
+    #expect(url.lastPathComponent == "covers")
+    #expect(url.path.contains("Caches"))
 }
 
 @Test func imageCacheSizeNonNegative() async throws {
@@ -36,10 +43,25 @@ import Testing
 
 @Test func imageCachePrefersTitleBasedFilename() async {
     let url = "https://example.com/assets/cover.webp"
-    let fileURL = await ImageCacheService.shared.cacheFileURL(for: url, preferredName: "芙宁娜 角色PV")
+    let fileURL = await ImageCacheService.shared.cacheFileURL(
+        for: url,
+        preferredName: "芙宁娜 角色PV"
+    )
 
     #expect(fileURL.lastPathComponent.contains("芙宁娜-角色PV"))
     #expect(fileURL.pathExtension == "webp")
+}
+
+@Test func imageCachePrefixesFilenameWithPublishDate() async {
+    let url = "https://example.com/assets/cover.webp"
+    let fileURL = await ImageCacheService.shared.cacheFileURL(
+        for: url,
+        preferredName: "芙宁娜 角色PV",
+        publishedAt: "2024-04-12 12:34:56"
+    )
+
+    #expect(fileURL.lastPathComponent.hasPrefix("2024-04-12-"))
+    #expect(fileURL.lastPathComponent.contains("芙宁娜-角色PV"))
 }
 
 @Test func imageCacheReadableFilenameStableAcrossNamingModes() async {
@@ -50,11 +72,19 @@ import Testing
         for: url,
         preferredName: "芙宁娜 角色PV"
     )
+    let datedFileURL = await ImageCacheService.shared.cacheFileURL(
+        for: url,
+        preferredName: "芙宁娜 角色PV",
+        publishedAt: "2024-04-12 12:34:56"
+    )
 
     #expect(defaultFileURL.pathExtension == "webp")
     #expect(preferredFileURL.pathExtension == "webp")
+    #expect(datedFileURL.pathExtension == "webp")
     #expect(defaultFileURL != preferredFileURL)
+    #expect(preferredFileURL != datedFileURL)
     #expect(preferredFileURL.lastPathComponent.contains("芙宁娜-角色PV"))
+    #expect(datedFileURL.lastPathComponent.hasPrefix("2024-04-12-"))
 }
 
 @Test func scraperErrorDescription() {

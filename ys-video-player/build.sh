@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh — 编译 scraper 二进制并准备 SwiftPM 自动生成的 macOS App Bundle
+# build.sh — 编译 scraper 二进制并准备 macOS App Bundle
 #
 # 说明：这是 App Bundle 的唯一准备入口；`run.sh` 在需要构建时会复用本脚本。
 #
@@ -10,7 +10,7 @@
 # 产物：
 #   .build/<config>/<CFBundleName>.app
 #
-# 说明：
+# 说明：SwiftPM 仅生成可执行文件，不会直接产出 `.app`，此脚本会统一补齐 Bundle。
 #   在 Apple Silicon 上，`.build/debug` / `.build/release` 通常是指向
 #   `.build/arm64-apple-macosx/<config>` 的符号链接。
 
@@ -42,6 +42,37 @@ echo "════════════════════════�
 
 app_bundle_path() {
     app_bundle_path_for_config "$PLAYER_DIR" "$BUILD_CONFIG"
+}
+
+binary_path() {
+    echo "$PLAYER_DIR/.build/$BUILD_CONFIG/$EXECUTABLE"
+}
+
+prepare_app_bundle() {
+    local bundle binary contents_dir macos_dir resources_dir
+    bundle="$(app_bundle_path)"
+    binary="$(binary_path)"
+
+    if [ ! -f "$binary" ]; then
+        echo "错误: 找不到 Swift 可执行文件: $binary"
+        exit 1
+    fi
+
+    contents_dir="$bundle/Contents"
+    macos_dir="$contents_dir/MacOS"
+    resources_dir="$contents_dir/Resources"
+
+    rm -rf "$bundle"
+    mkdir -p "$macos_dir" "$resources_dir"
+
+    cp "$binary" "$macos_dir/$EXECUTABLE"
+    chmod +x "$macos_dir/$EXECUTABLE"
+    cp "$INFO_PLIST" "$contents_dir/Info.plist"
+
+    if [ -d "$PLAYER_DIR/Resources" ]; then
+        ditto "$PLAYER_DIR/Resources" "$resources_dir"
+        rm -f "$resources_dir/Info.plist"
+    fi
 }
 
 sync_scraper_into_bundle() {
@@ -96,9 +127,12 @@ fi
 swift build $CONFIG_FLAG --product "$EXECUTABLE"
 echo "    ✓ Swift 构建完成"
 
+echo "    ✓ 正在组装 App Bundle"
+prepare_app_bundle
+
 APP_BUNDLE="$(app_bundle_path)"
 if [ ! -d "$APP_BUNDLE" ]; then
-    echo "错误: SwiftPM 未生成 App Bundle: $APP_BUNDLE"
+    echo "错误: App Bundle 准备失败: $APP_BUNDLE"
     exit 1
 fi
 

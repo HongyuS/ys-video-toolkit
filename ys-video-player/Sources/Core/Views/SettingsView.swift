@@ -30,7 +30,7 @@ public struct SettingsView: View {
                     Label("在访达中打开缓存目录", systemImage: "folder")
                 }
 
-                Text("缓存目录内会生成可读文件名的封面图和 `manifest.json`，方便手动筛选与导出。")
+                Text("缓存目录内会保存封面图和 `manifest.json` 在应用数据目录下。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

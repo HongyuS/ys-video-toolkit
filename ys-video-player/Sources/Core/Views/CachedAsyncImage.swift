@@ -4,14 +4,21 @@ import SwiftUI
 public struct CachedAsyncImage: View {
     let urlString: String?
     let preferredName: String?
+    let publishedAt: String?
     let maxPixelSize: CGFloat?
     /// 直接缓存解码后的 NSImage，避免在 body 里重复 NSImage(data:)
     @State private var image: NSImage?
     @State private var isLoading = false
 
-    public init(url: String?, preferredName: String? = nil, maxPixelSize: CGFloat? = nil) {
+    public init(
+        url: String?,
+        preferredName: String? = nil,
+        publishedAt: String? = nil,
+        maxPixelSize: CGFloat? = nil
+    ) {
         self.urlString = url
         self.preferredName = preferredName
+        self.publishedAt = publishedAt
         self.maxPixelSize = maxPixelSize
     }
 
@@ -41,6 +48,7 @@ public struct CachedAsyncImage: View {
             image = await ImageCacheService.shared.image(
                 for: urlString,
                 preferredName: preferredName,
+                publishedAt: publishedAt,
                 maxPixelSize: maxPixelSize
             )
             isLoading = false
