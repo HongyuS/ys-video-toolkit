@@ -42,3 +42,54 @@ import Testing
     #expect(summary.updated == 2)
     #expect(summary.total == 100)
 }
+
+@Test func articleDescriptionParsesMarkedCVBlock() {
+    let raw = """
+        一些描述
+        CV：
+        芙宁娜——钱琛
+        那维莱特——桑毓泽
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(parsed.summaryParagraphs == ["一些描述"])
+    #expect(parsed.cvEntries.count == 2)
+    #expect(parsed.cvEntries[0] == CVEntry(character: "芙宁娜", actor: "钱琛"))
+    #expect(parsed.cvEntries[1] == CVEntry(character: "那维莱特", actor: "桑毓泽"))
+}
+
+@Test func articleDescriptionParsesUnmarkedLeadingCVBlock() {
+    let raw = """
+        芙宁娜——钱琛
+        那维莱特——桑毓泽
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(parsed.summaryParagraphs.isEmpty)
+    #expect(parsed.cvEntries.count == 2)
+}
+
+@Test func articleDescriptionParsesInlineMarkerAndRetainsSummary() {
+    let raw = """
+        4.6 版本前瞻特别节目
+        CV: 芙宁娜——钱琛
+        那维莱特——桑毓泽
+        更多内容即将公开
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(parsed.summaryParagraphs == ["4.6 版本前瞻特别节目", "更多内容即将公开"])
+    #expect(parsed.cvEntries.count == 2)
+    #expect(parsed.cvEntries[0] == CVEntry(character: "芙宁娜", actor: "钱琛"))
+}
+
+@Test func articleDescriptionKeepsPlainTextWhenNoCVBlockExists() {
+    let raw = """
+        这是纯描述
+        没有角色配音表
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(parsed.summaryParagraphs == ["这是纯描述", "没有角色配音表"])
+    #expect(parsed.cvEntries.isEmpty)
+}
