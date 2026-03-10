@@ -292,7 +292,7 @@ public struct VideoDetailView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.black.opacity(0.92))
 
-                    CachedAsyncImage(url: article.videoCover)
+                    CachedAsyncImage(url: article.videoCover, preferredName: article.title)
                         .overlay {
                             LinearGradient(
                                 colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
@@ -393,8 +393,6 @@ public struct VideoDetailView: View {
                     .font(.system(size: 68))
                     .foregroundStyle(Color.white)
                     .shadow(radius: 12)
-                    .padding(18)
-                    .background(.ultraThinMaterial, in: Circle())
             }
             .buttonStyle(.plain)
 
@@ -415,8 +413,8 @@ public struct VideoDetailView: View {
         ProgressView()
             .controlSize(.large)
             .tint(.white)
-            .padding(24)
-            .background(.ultraThinMaterial, in: Circle())
+            .scaleEffect(1.2)
+            .shadow(radius: 8)
     }
 
     private func failureOverlay(message: String) -> some View {
@@ -424,6 +422,7 @@ public struct VideoDetailView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 36))
                 .foregroundStyle(Color.yellow)
+                .shadow(radius: 8)
 
             Text(message)
                 .font(.subheadline)
@@ -438,12 +437,10 @@ public struct VideoDetailView: View {
                 Image(systemName: "arrow.clockwise.circle.fill")
                     .font(.system(size: 36))
                     .foregroundStyle(Color.white)
+                    .shadow(radius: 8)
             }
             .buttonStyle(.plain)
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 24)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private func infoSection<Content: View>(

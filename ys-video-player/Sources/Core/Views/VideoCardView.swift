@@ -76,7 +76,8 @@ public struct VideoCardView: View {
         .accessibilityLabel(article.title)
         .task {
             guard let urlString = article.videoCover, !urlString.isEmpty else { return }
-            coverImage = await ImageCacheService.shared.image(for: urlString)
+            coverImage = await ImageCacheService.shared.image(
+                for: urlString, preferredName: article.title)
         }
     }
 

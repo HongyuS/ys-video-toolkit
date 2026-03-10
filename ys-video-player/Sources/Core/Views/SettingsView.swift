@@ -1,7 +1,10 @@
+import AppKit
 import SwiftUI
 
 public struct SettingsView: View {
     @State private var cacheSize: String = "计算中…"
+    @State private var cacheItemCount: String = "计算中…"
+    @State private var cacheDirectoryPath: String = AppPaths.cacheDirectory.path
     @State private var isClearing = false
 
     public init() {}
@@ -10,6 +13,26 @@ public struct SettingsView: View {
         Form {
             Section("缓存管理") {
                 LabeledContent("封面图片缓存大小", value: cacheSize)
+                LabeledContent("缓存图片数量", value: cacheItemCount)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("缓存目录")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(cacheDirectoryPath)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .foregroundStyle(.secondary)
+                }
+
+                Button {
+                    NSWorkspace.shared.open(AppPaths.cacheDirectory)
+                } label: {
+                    Label("在访达中打开缓存目录", systemImage: "folder")
+                }
+
+                Text("缓存目录内会生成可读文件名的封面图和 `manifest.json`，方便手动筛选与导出。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 Button(role: .destructive) {
                     Task { await clearCache() }
@@ -30,7 +53,7 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420, height: 220)
+        .frame(width: 520, height: 320)
         .task {
             await updateCacheSize()
         }
@@ -44,7 +67,10 @@ public struct SettingsView: View {
     }
 
     private func updateCacheSize() async {
-        let bytes = (try? await ImageCacheService.shared.cacheSize()) ?? 0
+        let summary = (try? await ImageCacheService.shared.cacheSummary())
+        let bytes = summary?.totalBytes ?? 0
         cacheSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        cacheItemCount = "\(summary?.itemCount ?? 0)"
+        cacheDirectoryPath = summary?.directoryURL.path ?? AppPaths.cacheDirectory.path
     }
 }

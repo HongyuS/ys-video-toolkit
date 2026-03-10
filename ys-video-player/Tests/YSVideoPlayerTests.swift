@@ -26,6 +26,22 @@ import Testing
     #expect(size == 0)
 }
 
+@Test func imageCacheUsesReadableDiskFilename() async {
+    let url = "https://example.com/assets/furina-cover.webp?size=1080"
+    let fileURL = await ImageCacheService.shared.cacheFileURL(for: url)
+
+    #expect(fileURL.lastPathComponent.contains("furina-cover"))
+    #expect(fileURL.pathExtension == "webp")
+}
+
+@Test func imageCachePrefersTitleBasedFilename() async {
+    let url = "https://example.com/assets/cover.webp"
+    let fileURL = await ImageCacheService.shared.cacheFileURL(for: url, preferredName: "芙宁娜 角色PV")
+
+    #expect(fileURL.lastPathComponent.contains("芙宁娜-角色PV"))
+    #expect(fileURL.pathExtension == "webp")
+}
+
 @Test func scraperErrorDescription() {
     let err1 = ScraperError.binaryNotFound
     #expect(err1.localizedDescription.contains("scraper"))
