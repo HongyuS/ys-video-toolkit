@@ -42,6 +42,21 @@ import Testing
     #expect(fileURL.pathExtension == "webp")
 }
 
+@Test func imageCacheReadableFilenameStableAcrossNamingModes() async {
+    let url = "https://example.com/assets/cover.webp"
+
+    let defaultFileURL = await ImageCacheService.shared.cacheFileURL(for: url)
+    let preferredFileURL = await ImageCacheService.shared.cacheFileURL(
+        for: url,
+        preferredName: "芙宁娜 角色PV"
+    )
+
+    #expect(defaultFileURL.pathExtension == "webp")
+    #expect(preferredFileURL.pathExtension == "webp")
+    #expect(defaultFileURL != preferredFileURL)
+    #expect(preferredFileURL.lastPathComponent.contains("芙宁娜-角色PV"))
+}
+
 @Test func scraperErrorDescription() {
     let err1 = ScraperError.binaryNotFound
     #expect(err1.localizedDescription.contains("scraper"))

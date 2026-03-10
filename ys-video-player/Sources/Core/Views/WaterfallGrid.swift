@@ -26,7 +26,6 @@ where Data.Element: Identifiable {
                 LazyVStack(spacing: spacing) {
                     ForEach(itemsForColumn(columnIndex)) { item in
                         content(item)
-                            .prefersPredrawnBatch()
                     }
                 }
             }
@@ -37,48 +36,5 @@ where Data.Element: Identifiable {
         let allItems = Array(data)
         return stride(from: column, to: allItems.count, by: columns)
             .map { allItems[$0] }
-    }
-}
-
-/// 预加载修饰器：卡片即将进入可见区域时预加载图片
-/// 使用 GeometryReader 检测位置，使用 Task 实现异步预加载
-extension View {
-    func prefersPredrawnBatch() -> some View {
-        modifier(PrefetchModifier())
-    }
-}
-
-/// 预加载修饰器
-/// 当卡片进入可见区域（及其缓冲区）时，预加载其封面图片
-private struct PrefetchModifier: ViewModifier {
-    @State private var isVisible = false
-
-    func body(content: Content) -> some View {
-        content
-            .background(
-                GeometryReader { geometry in
-                    Color.clear
-                        .preference(
-                            key: ScrollOffsetPreferenceKey.self,
-                            value: [geometry.frame(in: .named("scroll")).origin.y]
-                        )
-                }
-            )
-            .onPreferenceChange(ScrollOffsetPreferenceKey.self) { _ in
-                // 当视图可见性变化时，触发预加载检查
-                Task { @MainActor in
-                    // 这里依赖 SwiftUI 的内置优化，LazyVStack 会自动处理
-                    // 我们只需要确保视图被正确标记为需要渲染
-                }
-            }
-    }
-}
-
-/// ScrollView 的偏移量偏好键，用于检测滚动位置
-private struct ScrollOffsetPreferenceKey: PreferenceKey {
-    static let defaultValue: [CGFloat] = []
-
-    static func reduce(value: inout [CGFloat], nextValue: () -> [CGFloat]) {
-        value.append(contentsOf: nextValue())
     }
 }

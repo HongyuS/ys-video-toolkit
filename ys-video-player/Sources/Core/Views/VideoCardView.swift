@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct VideoCardView: View {
     let article: Article
+    private static let thumbnailMaxPixelSize: CGFloat = 640
     @State private var isHovering = false
     @State private var coverImage: NSImage?
 
@@ -77,7 +78,10 @@ public struct VideoCardView: View {
         .task {
             guard let urlString = article.videoCover, !urlString.isEmpty else { return }
             coverImage = await ImageCacheService.shared.image(
-                for: urlString, preferredName: article.title)
+                for: urlString,
+                preferredName: article.title,
+                maxPixelSize: Self.thumbnailMaxPixelSize
+            )
         }
     }
 

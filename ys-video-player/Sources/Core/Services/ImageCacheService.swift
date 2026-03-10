@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import ImageIO
 
 public struct ImageCacheSummary: Sendable {
     public let totalBytes: Int64
@@ -67,28 +68,56 @@ public actor ImageCacheService {
     /// 获取解码后的 NSImage（内存 → 磁盘 → 网络）
     /// 返回前在 actor 后台调用 prerasterize 强制像素解码，
     /// 避免首次渲染时在主线程触发懒加载解码导致滚动卡顿
-    public func image(for urlString: String, preferredName: String? = nil) async -> NSImage? {
-        let cacheKey = urlString as NSString
+    public func image(
+        for urlString: String,
+        preferredName: String? = nil,
+        maxPixelSize: CGFloat? = nil
+    ) async -> NSImage? {
+        let cacheKey = imageCacheKey(for: urlString, maxPixelSize: maxPixelSize)
         if let cached = imageCache.object(forKey: cacheKey) {
             return cached
         }
         guard let data = await imageData(for: urlString, preferredName: preferredName),
-            let nsImage = NSImage(data: data)
+            let nsImage = decodedImage(from: data, maxPixelSize: maxPixelSize)
         else { return nil }
-        // 在 actor 后台线程强制解码像素，后续主线程渲染直接用 CGImage
-        let decoded = prerasterize(nsImage)
         // 使用图片像素数作为成本，用于 NSCache LRU 淘汰计算
-        let cost = Int(decoded.size.width * decoded.size.height * 4)  // RGBA
-        imageCache.setObject(decoded, forKey: cacheKey, cost: cost)
-        return decoded
+        let cost = Int(nsImage.size.width * nsImage.size.height * 4)  // RGBA
+        imageCache.setObject(nsImage, forKey: cacheKey, cost: cost)
+        return nsImage
     }
 
-    /// 通过 cgImage(forProposedRect:) 触发像素解码，返回持有 CGImage 表示的新 NSImage
-    private func prerasterize(_ image: NSImage) -> NSImage {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return image
+    /// 通过 CGImageSource 在后台完成解码；对列表场景优先生成缩略图，避免大图参与滚动渲染
+    private func decodedImage(from data: Data, maxPixelSize: CGFloat?) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return NSImage(data: data)
         }
-        return NSImage(cgImage: cgImage, size: image.size)
+
+        let options: [CFString: Any]
+        if let maxPixelSize {
+            options = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceShouldCache: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(1, Int(maxPixelSize.rounded(.up))),
+            ]
+        } else {
+            options = [
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceShouldCache: true,
+            ]
+        }
+
+        guard
+            let cgImage =
+                (maxPixelSize != nil
+                    ? CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                    : CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary))
+        else {
+            return NSImage(data: data)
+        }
+
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 
     /// 获取图片原始数据（内存 → 磁盘 → 网络）
@@ -194,6 +223,11 @@ public actor ImageCacheService {
 
     public func cacheDirectoryURL() -> URL {
         cacheDirectory
+    }
+
+    private func imageCacheKey(for urlString: String, maxPixelSize: CGFloat?) -> NSString {
+        guard let maxPixelSize else { return urlString as NSString }
+        return "\(urlString)#thumb:\(Int(maxPixelSize.rounded(.up)))" as NSString
     }
 
     func cacheFileURL(for urlString: String, preferredName: String? = nil) -> URL {

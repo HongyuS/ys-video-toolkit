@@ -292,15 +292,19 @@ public struct VideoDetailView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.black.opacity(0.92))
 
-                    CachedAsyncImage(url: article.videoCover, preferredName: article.title)
-                        .overlay {
-                            LinearGradient(
-                                colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    CachedAsyncImage(
+                        url: article.videoCover,
+                        preferredName: article.title,
+                        maxPixelSize: 1600
+                    )
+                    .overlay {
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
 
                     if playbackController.isDisplayingPlayer, let player = playbackController.player
                     {
