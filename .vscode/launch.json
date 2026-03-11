@@ -8,7 +8,7 @@
             "name": "Debug YSVideoPlayer (ys-video-player)",
             "target": "YSVideoPlayer",
             "configuration": "debug",
-            "preLaunchTask": "ys-video-player: Build Debug SwiftPM App"
+            "preLaunchTask": "swift: Build Debug YSVideoPlayer (ys-video-player)"
         },
         {
             "type": "swift",
@@ -18,7 +18,7 @@
             "name": "Release YSVideoPlayer (ys-video-player)",
             "target": "YSVideoPlayer",
             "configuration": "release",
-            "preLaunchTask": "ys-video-player: Build Release SwiftPM App"
+            "preLaunchTask": "swift: Build Release YSVideoPlayer (ys-video-player)"
         }
     ]
 }
