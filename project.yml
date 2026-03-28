@@ -1,0 +1,97 @@
+name: YSVideoPlayer
+
+options:
+  bundleIdPrefix: io.teyvat
+  deploymentTarget:
+    macOS: "15.6"
+  xcodeVersion: "16.0"
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.2"
+    SDKROOT: macosx
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+
+packages:
+  SQLiteData:
+    url: https://github.com/pointfreeco/sqlite-data
+    from: "1.0.0"
+
+targets:
+  YSVideoPlayerApp:
+    type: application
+    platform: macOS
+    productName: 天空岛档案
+    sources:
+      - path: ys-video-player/XcodeApp
+      - path: ys-video-player/Sources/Core
+    dependencies:
+      - package: SQLiteData
+        product: SQLiteData
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: YES
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+        DEAD_CODE_STRIPPING: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.teyvat.ys-video-player
+        PRODUCT_NAME: 天空岛档案
+        EXECUTABLE_NAME: YSVideoPlayer
+        INFOPLIST_FILE: ys-video-player/Resources/Info.plist
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "1.0.0"
+        COPYRIGHT: "© 2026 Pitkamoonen"
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        COMBINE_HIDPI_IMAGES: YES
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "AVKit"
+          - "-framework"
+          - "AVFoundation"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+    postBuildScripts:
+      - name: "Embed Scraper Binary"
+        inputFiles:
+          - $(SRCROOT)/ys-video-scraper/build.sh
+          - $(SRCROOT)/ys-video-scraper/dist/scraper
+        outputFiles:
+          - $(BUILT_PRODUCTS_DIR)/$(PRODUCT_NAME).app/Contents/MacOS/scraper
+        basedOnDependencyAnalysis: true
+        script: |
+          SCRAPER_DIR="${SRCROOT}/ys-video-scraper"
+          SCRAPER_SRC="${SCRAPER_DIR}/dist/scraper"
+          SCRAPER_DST="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/MacOS/scraper"
+
+          # 如果 scraper 不存在，自动编译
+          if [ ! -f "$SCRAPER_SRC" ]; then
+            echo "Scraper 二进制不存在，正在通过 Nuitka 编译..."
+            cd "$SCRAPER_DIR"
+            bash build.sh
+          fi
+
+          if [ ! -f "$SCRAPER_SRC" ]; then
+            echo "error: Scraper 编译失败: $SCRAPER_SRC"
+            exit 1
+          fi
+
+          cp "$SCRAPER_SRC" "$SCRAPER_DST"
+          chmod +x "$SCRAPER_DST"
+          echo "Scraper 已嵌入: Contents/MacOS/scraper"
+        shell: /bin/bash
+
+schemes:
+  YSVideoPlayerApp:
+    build:
+      targets:
+        YSVideoPlayerApp: all
+    run:
+      config: Debug
+    archive:
+      config: Release

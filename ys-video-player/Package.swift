@@ -20,11 +20,6 @@ let package = Package(
                 .linkedFramework("AVFoundation"),
             ]
         ),
-        .executableTarget(
-            name: "YSVideoPlayer",
-            dependencies: ["YSVideoPlayerCore"],
-            path: "Sources/App"
-        ),
         .testTarget(
             name: "YSVideoPlayerTests",
             dependencies: [

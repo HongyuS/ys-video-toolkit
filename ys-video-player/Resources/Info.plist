@@ -6,28 +6,20 @@
     <string>天空岛档案</string>
     <key>CFBundleDisplayName</key>
     <string>天空岛档案</string>
-    <key>CFBundleIdentifier</key>
-    <string>io.teyvat.ys-video-player</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
     <key>CFBundleExecutable</key>
-    <string>YSVideoPlayer</string>
+    <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundlePackageType</key>
-    <string>APPL</string>
+    <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>15.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
-    <string>© 2026 Pitkamoonen</string>
+    <string>$(COPYRIGHT)</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
