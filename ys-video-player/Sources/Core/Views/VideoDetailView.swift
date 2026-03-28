@@ -12,16 +12,31 @@ private let logger = Logger(subsystem: "io.teyvat.ys-video-player", category: "V
 private struct AVPlayerViewRepresentable: NSViewRepresentable {
     let player: AVPlayer
 
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
         view.player = player
         view.controlsStyle = .floating
         view.videoGravity = .resizeAspect
+        view.showsFullScreenToggleButton = true
+        view.delegate = context.coordinator
         return view
     }
 
     func updateNSView(_ nsView: AVPlayerView, context: Context) {
         nsView.player = player
+    }
+
+    final class Coordinator: NSObject, AVPlayerViewDelegate {
+        func playerView(
+            _ playerView: AVPlayerView,
+            restoreUserInterfaceForFullScreenExitWithCompletionHandler completionHandler: @escaping @Sendable (Bool) -> Void
+        ) {
+            completionHandler(true)
+        }
     }
 }
 
