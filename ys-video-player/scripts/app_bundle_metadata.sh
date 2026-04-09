@@ -89,7 +89,7 @@ generate_xcode_project() {
 
     echo ">>> 使用 XcodeGen 生成 Xcode Project..."
     (
-        cd "$REPO_ROOT"
+        cd "$REPO_ROOT" || exit
         xcodegen generate --spec "$PROJECT_SPEC"
     )
 }
