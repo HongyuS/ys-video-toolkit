@@ -13,7 +13,7 @@ enum AppTab: String, CaseIterable {
     
     var systemImage: String {
         switch self {
-        case .timeline: "timeline"
+        case .timeline: "calendar.day.timeline.left"
         case .allVideos: "grid"
         case .cutscene: VideoCategory.cutscene.systemImage
         case .character: VideoCategory.character.systemImage
