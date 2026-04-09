@@ -3,8 +3,8 @@ name: YSVideoPlayer
 options:
   bundleIdPrefix: io.teyvat
   deploymentTarget:
-    macOS: "15.6"
-  xcodeVersion: "16.0"
+    macOS: "26.0"
+  xcodeVersion: "26.0"
   groupSortPosition: top
 
 settings:

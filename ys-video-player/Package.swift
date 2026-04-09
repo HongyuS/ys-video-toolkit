@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "ys-video-player",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     dependencies: [
         .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.0.0")
     ],
