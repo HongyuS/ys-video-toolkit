@@ -1,5 +1,6 @@
 # ys-video-player build artifacts
 /ys-video-player/.build/
+/ys-video-player/.xcodebuild/
 /ys-video-player/dist/
 
 # ys-video-player Swift Package Manager lock file

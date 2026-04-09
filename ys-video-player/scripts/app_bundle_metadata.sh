@@ -13,6 +13,19 @@ read_info_plist_value() {
     /usr/libexec/PlistBuddy -c "Print :$key" "$plist_file" 2>/dev/null
 }
 
+canonical_build_config() {
+    local build_config="$1"
+
+    case "$build_config" in
+    debug | Debug) echo "Debug" ;;
+    release | Release) echo "Release" ;;
+    *)
+        echo "错误: 不支持的构建配置 '$build_config'，仅支持 Debug / Release" >&2
+        return 1
+        ;;
+    esac
+}
+
 load_app_metadata() {
     local project_dir="$1"
     local display_name
@@ -41,24 +54,90 @@ load_app_metadata() {
     export APP_DISPLAY_NAME
 }
 
+load_xcode_project_metadata() {
+    local project_dir="$1"
+
+    REPO_ROOT="$(cd "$project_dir/.." && pwd)"
+    PROJECT_SPEC="$REPO_ROOT/project.yml"
+    PROJECT="$REPO_ROOT/YSVideoPlayer.xcodeproj"
+    SCHEME="YSVideoPlayerApp"
+    DERIVED_DATA_DIR="$project_dir/.xcodebuild"
+
+    export REPO_ROOT
+    export PROJECT_SPEC
+    export PROJECT
+    export SCHEME
+    export DERIVED_DATA_DIR
+}
+
+require_cli() {
+    local cli_name="$1"
+
+    if ! command -v "$cli_name" >/dev/null 2>&1; then
+        echo "错误: 缺少命令 $cli_name，请先安装后再运行" >&2
+        return 1
+    fi
+}
+
+generate_xcode_project() {
+    require_cli xcodegen
+
+    if [ ! -f "$PROJECT_SPEC" ]; then
+        echo "错误: 找不到 XcodeGen 规格文件: $PROJECT_SPEC" >&2
+        return 1
+    fi
+
+    echo ">>> 使用 XcodeGen 生成 Xcode Project..."
+    (
+        cd "$REPO_ROOT"
+        xcodegen generate --spec "$PROJECT_SPEC"
+    )
+}
+
+xcode_build_setting() {
+    local build_config setting_name
+
+    build_config="$(canonical_build_config "$1")"
+    setting_name="$2"
+
+    xcodebuild \
+        -project "$PROJECT" \
+        -scheme "$SCHEME" \
+        -configuration "$build_config" \
+        -derivedDataPath "$DERIVED_DATA_DIR" \
+        -showBuildSettings 2>/dev/null |
+        awk -F ' = ' -v key="$setting_name" '$1 ~ "[[:space:]]" key "$" { print $2; exit }'
+}
+
+resolve_xcode_build_metadata() {
+    local build_config product_name executable_name
+
+    build_config="$(canonical_build_config "$1")"
+    product_name="$(xcode_build_setting "$build_config" "PRODUCT_NAME")"
+    executable_name="$(xcode_build_setting "$build_config" "EXECUTABLE_NAME")"
+
+    if [ -n "$product_name" ]; then
+        APP_NAME="$product_name"
+    fi
+
+    if [ -n "$executable_name" ]; then
+        EXECUTABLE="$executable_name"
+    fi
+
+    export APP_NAME
+    export EXECUTABLE
+}
+
 app_bundle_path_for_config() {
     local project_dir="$1"
-    local build_config="$2"
+    local build_config
 
-    echo "$project_dir/.build/$build_config/$APP_NAME.app"
+    build_config="$(canonical_build_config "$2")"
+    echo "$project_dir/.xcodebuild/Build/Products/$build_config/$APP_NAME.app"
 }
 
 print_bundle_symlink_note() {
     local bundle_path="$1"
-    local bundle_dir bundle_dir_resolved bundle_resolved
 
-    bundle_dir="$(dirname "$bundle_path")"
-    bundle_dir_resolved="$(cd "$bundle_dir" && pwd -P)"
-    bundle_resolved="$bundle_dir_resolved/$(basename "$bundle_path")"
-
-    if [ "$bundle_resolved" != "$bundle_path" ]; then
-        echo ">>> SwiftPM 路径说明:"
-        echo "    $bundle_dir 是 $bundle_dir_resolved 的符号链接"
-        echo "    当前 App Bundle 实际路径: $bundle_resolved"
-    fi
+    echo ">>> App Bundle 路径: $bundle_path"
 }

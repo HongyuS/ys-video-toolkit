@@ -21,16 +21,36 @@ packages:
     from: "1.0.0"
 
 targets:
+  YSVideoPlayerCore:
+    type: framework
+    platform: macOS
+    productName: YSVideoPlayerCore
+    sources:
+      - path: ys-video-player/Sources/Core
+    dependencies:
+      - package: SQLiteData
+        product: SQLiteData
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.teyvat.ys-video-player.core
+        PRODUCT_NAME: YSVideoPlayerCore
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+
   YSVideoPlayerApp:
     type: application
     platform: macOS
     productName: 天空岛档案
     sources:
       - path: ys-video-player/XcodeApp
-      - path: ys-video-player/Sources/Core
     dependencies:
-      - package: SQLiteData
-        product: SQLiteData
+      - target: YSVideoPlayerCore
+        embed: true
     settings:
       base:
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: YES
@@ -86,11 +106,38 @@ targets:
           echo "Scraper 已嵌入: Contents/MacOS/scraper"
         shell: /bin/bash
 
+  YSVideoPlayerTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: ys-video-player/Tests
+    dependencies:
+      - target: YSVideoPlayerCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.teyvat.ys-video-player.tests
+        PRODUCT_NAME: YSVideoPlayerTests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+
 schemes:
   YSVideoPlayerApp:
     build:
       targets:
         YSVideoPlayerApp: all
+        YSVideoPlayerCore: [build]
+    test:
+      config: Debug
+      gatherCoverageData: true
+      coverageTargets:
+        - YSVideoPlayerCore
+      targets:
+        - name: YSVideoPlayerTests
+          parallelizable: true
+          randomExecutionOrder: true
     run:
       config: Debug
     archive:

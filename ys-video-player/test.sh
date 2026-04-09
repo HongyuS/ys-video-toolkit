@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# test.sh — 统一的 ys-video-player 测试入口
+# test.sh — 基于 XcodeGen + xcodebuild 的统一测试入口
 #
 # 用法：
 #   bash test.sh                     # 并行运行全部测试
 #   bash test.sh --coverage          # 并行运行测试并生成覆盖率数据
-#   bash test.sh --filter ImageCache # 运行匹配过滤器的测试
+#   bash test.sh --filter YSVideoPlayerTests/imageCacheClearSucceeds # 运行指定测试
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+source "$SCRIPT_DIR/scripts/app_bundle_metadata.sh"
+load_xcode_project_metadata "$SCRIPT_DIR"
+
+cd "$REPO_ROOT"
 
 ENABLE_COVERAGE=false
 FILTER=""
@@ -39,24 +42,43 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-CMD=(swift test --parallel)
+generate_xcode_project
+
+CMD=(
+    xcodebuild
+    -project "$PROJECT"
+    -scheme "$SCHEME"
+    -configuration Debug
+    -derivedDataPath "$DERIVED_DATA_DIR"
+    -destination "platform=macOS"
+    -parallel-testing-enabled YES
+)
 
 if [[ "$ENABLE_COVERAGE" == true ]]; then
-    CMD+=(--enable-code-coverage)
+    CMD+=(-enableCodeCoverage YES)
 fi
 
 if [[ -n "$FILTER" ]]; then
-    CMD+=(--filter "$FILTER")
+    if [[ "$FILTER" != */* ]]; then
+        FILTER="YSVideoPlayerTests/$FILTER"
+    fi
+    CMD+=("-only-testing:$FILTER")
 fi
+
+CMD+=(
+    test
+    CODE_SIGN_IDENTITY="-"
+    CODE_SIGNING_REQUIRED=NO
+)
 
 echo ">>> 运行测试: ${CMD[*]}"
 "${CMD[@]}"
 
 if [[ "$ENABLE_COVERAGE" == true ]]; then
-    COVERAGE_PATH="$(find "$SCRIPT_DIR/.build" \( -path '*/codecov/default.profdata' -o -name 'default.profdata' \) -print 2>/dev/null | head -n 1 || true)"
+    COVERAGE_PATH="$(find "$DERIVED_DATA_DIR" -name 'default.profdata' -print 2>/dev/null | head -n 1 || true)"
     if [[ -n "$COVERAGE_PATH" ]]; then
         echo ">>> 覆盖率数据: $COVERAGE_PATH"
     else
-        echo ">>> 已启用覆盖率，但未自动定位到 default.profdata；可在 .build/ 内继续查找"
+        echo ">>> 已启用覆盖率，但未自动定位到 default.profdata；可在 .xcodebuild/ 内继续查找"
     fi
 fi

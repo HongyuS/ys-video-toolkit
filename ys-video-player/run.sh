@@ -7,16 +7,15 @@
 #   bash run.sh --no-build      # 直接运行上次构建的 App
 #
 # 前提条件：
-#   - 已在 ys-video-scraper 目录运行过 bash build.sh（生成 dist/scraper）
 #   - 已安装 Xcode 命令行工具（含 Swift 6.2 工具链）
+#   - 已安装 XcodeGen（脚本会自动生成 Xcode Project）
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/scripts/app_bundle_metadata.sh"
 load_app_metadata "$SCRIPT_DIR"
-
-APP_BUNDLE="$(app_bundle_path_for_config "$SCRIPT_DIR" "debug")"
+load_xcode_project_metadata "$SCRIPT_DIR"
 
 cd "$SCRIPT_DIR"
 
@@ -32,7 +31,12 @@ done
 if [ "$SKIP_BUILD" = false ]; then
     echo ">>> 准备 $APP_DISPLAY_NAME 的 Debug App Bundle..."
     bash "$SCRIPT_DIR/build.sh" --debug
+else
+    generate_xcode_project
 fi
+
+resolve_xcode_build_metadata "Debug"
+APP_BUNDLE="$(app_bundle_path_for_config "$SCRIPT_DIR" "Debug")"
 
 if [ ! -d "$APP_BUNDLE" ]; then
     echo "错误: 找不到 App Bundle ${APP_BUNDLE}，请先构建"

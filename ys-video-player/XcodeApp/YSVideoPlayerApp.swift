@@ -1,5 +1,5 @@
-import SQLiteData
 import SwiftUI
+import YSVideoPlayerCore
 
 @main
 struct YSVideoPlayerApp: App {
