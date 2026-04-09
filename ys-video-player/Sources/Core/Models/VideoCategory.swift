@@ -46,10 +46,12 @@ enum VideoCategory: String, CaseIterable, Identifiable {
             return title.contains("幕后")
             
         case .music:
-            return title.contains("现场")
+            let hasKeyword = title.contains("现场")
             || title.contains("EP")
             || title.contains("MV")
             || title.contains("主题曲")
+            || title.contains("音乐会")
+            return hasKeyword && !title.contains("预告")
         }
     }
     
