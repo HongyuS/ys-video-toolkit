@@ -6,7 +6,7 @@
 #   bash build.sh --debug   # Debug 构建
 #
 # 产物：
-#   ys-video-player/.xcodebuild/Build/Products/<config>/天空岛档案.app
+#   ~/Library/Developer/Xcode/DerivedData/.../Build/Products/<config>/天空岛档案.app
 #
 # 说明：
 #   - 每次构建前都通过 XcodeGen 重新生成 .xcodeproj
@@ -30,6 +30,7 @@ done
 
 generate_xcode_project
 resolve_xcode_build_metadata "$BUILD_CONFIG"
+DERIVED_DATA_DIR="$(derived_data_dir_for_config "$BUILD_CONFIG")"
 
 echo "═══════════════════════════════════════════════"
 echo "  天空岛档案 — Xcode Build"
@@ -43,7 +44,6 @@ xcodebuild \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -configuration "$BUILD_CONFIG" \
-    -derivedDataPath "$DERIVED_DATA_DIR" \
     -destination 'platform=macOS' \
     build \
     CODE_SIGN_IDENTITY="-" \

@@ -2,6 +2,7 @@ name: YSVideoPlayer
 
 options:
   bundleIdPrefix: io.teyvat
+  developmentLanguage: zh-Hans
   deploymentTarget:
     macOS: "26.0"
   xcodeVersion: "26.0"
@@ -9,6 +10,8 @@ options:
 
 settings:
   base:
+    ARCHS: arm64
+    DEVELOPMENT_LANGUAGE: zh-Hans
     SWIFT_VERSION: "6.2"
     SDKROOT: macosx
     DEAD_CODE_STRIPPING: YES
@@ -51,11 +54,39 @@ targets:
     dependencies:
       - target: YSVideoPlayerCore
         embed: true
+    preBuildScripts:
+      - name: "Prepare Scraper Binary"
+        inputFiles:
+          - $(SRCROOT)/ys-video-scraper/build.sh
+          - $(SRCROOT)/ys-video-scraper/.python-version
+          - $(SRCROOT)/ys-video-scraper/main.py
+          - $(SRCROOT)/ys-video-scraper/cli.py
+          - $(SRCROOT)/ys-video-scraper/scraper.py
+          - $(SRCROOT)/ys-video-scraper/cover_enrichment.py
+          - $(SRCROOT)/ys-video-scraper/storage.py
+          - $(SRCROOT)/ys-video-scraper/models.py
+          - $(SRCROOT)/ys-video-scraper/pyproject.toml
+          - $(SRCROOT)/ys-video-scraper/uv.lock
+        outputFiles:
+          - $(PROJECT_TEMP_DIR)/scraper-cache/scraper
+        basedOnDependencyAnalysis: true
+        script: |
+          set -euo pipefail
+
+          SCRAPER_DIR="${SRCROOT}/ys-video-scraper"
+          SCRAPER_CACHE_DIR="${PROJECT_TEMP_DIR}/scraper-cache"
+
+          mkdir -p "$SCRAPER_CACHE_DIR"
+          echo "准备 scraper 构建产物..."
+          bash "$SCRAPER_DIR/build.sh" \
+            --output-dir "$SCRAPER_CACHE_DIR" \
+            --output-filename scraper
     settings:
       base:
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: YES
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         DEAD_CODE_STRIPPING: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: io.teyvat.ys-video-player
         PRODUCT_NAME: 天空岛档案
         EXECUTABLE_NAME: YSVideoPlayer
@@ -79,31 +110,25 @@ targets:
     postBuildScripts:
       - name: "Embed Scraper Binary"
         inputFiles:
-          - $(SRCROOT)/ys-video-scraper/build.sh
-          - $(SRCROOT)/ys-video-scraper/dist/scraper
+          - $(PROJECT_TEMP_DIR)/scraper-cache/scraper
         outputFiles:
-          - $(BUILT_PRODUCTS_DIR)/$(PRODUCT_NAME).app/Contents/MacOS/scraper
+          - $(BUILT_PRODUCTS_DIR)/$(FULL_PRODUCT_NAME)/Contents/MacOS/scraper
         basedOnDependencyAnalysis: true
         script: |
-          SCRAPER_DIR="${SRCROOT}/ys-video-scraper"
-          SCRAPER_SRC="${SCRAPER_DIR}/dist/scraper"
-          SCRAPER_DST="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/MacOS/scraper"
+          set -euo pipefail
 
-          # 如果 scraper 不存在，自动编译
-          if [ ! -f "$SCRAPER_SRC" ]; then
-            echo "Scraper 二进制不存在，正在通过 Nuitka 编译..."
-            cd "$SCRAPER_DIR"
-            bash build.sh
-          fi
+          SCRAPER_SRC="${PROJECT_TEMP_DIR}/scraper-cache/scraper"
+          SCRAPER_DST="${BUILT_PRODUCTS_DIR}/${FULL_PRODUCT_NAME}/Contents/MacOS/scraper"
 
-          if [ ! -f "$SCRAPER_SRC" ]; then
-            echo "error: Scraper 编译失败: $SCRAPER_SRC"
+          if [ ! -x "$SCRAPER_SRC" ]; then
+            echo "error: 找不到已编译 scraper: $SCRAPER_SRC"
             exit 1
           fi
 
+          mkdir -p "$(dirname "$SCRAPER_DST")"
           cp "$SCRAPER_SRC" "$SCRAPER_DST"
           chmod +x "$SCRAPER_DST"
-          echo "Scraper 已嵌入: Contents/MacOS/scraper"
+          echo "Scraper 已嵌入: $SCRAPER_DST"
         shell: /bin/bash
 
   YSVideoPlayerTests:
@@ -140,5 +165,7 @@ schemes:
           randomExecutionOrder: true
     run:
       config: Debug
+      language: zh-Hans
+      region: CN
     archive:
       config: Release

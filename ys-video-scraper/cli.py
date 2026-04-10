@@ -34,6 +34,7 @@ from rich.progress import (
 )
 from rich.table import Table
 
+from cover_enrichment import CoverEnhancementStats, enrich_article_covers
 from scraper import fetch_articles
 from storage import ArticleStore
 
@@ -84,6 +85,8 @@ async def _cmd_sync(args: argparse.Namespace, console: Console) -> int:
             task_id=task_id,
         )
 
+    cover_stats = await enrich_article_covers(articles, concurrency=min(3, concurrency))
+
     added, updated = await store.upsert(articles)
     total_in_db = await store.count()
     now = datetime.now(tz=UTC).isoformat()
@@ -103,6 +106,7 @@ async def _cmd_sync(args: argparse.Namespace, console: Console) -> int:
                 f"新增 [bold]{added}[/bold]  更新 [bold]{updated}[/bold]  "
                 f"数据库总计 [bold]{total_in_db}[/bold] 篇\n"
             )
+            _print_cover_enhancement_summary(cover_stats, console)
             if added > 0:
                 _print_preview(articles[:10], console)
 
@@ -144,6 +148,23 @@ def _print_preview(articles: list[VideoArticle], console: Console) -> None:
         table.add_row(str(a.article_id), a.title, a.publish_time, url_preview)
 
     console.print(table)
+
+
+def _print_cover_enhancement_summary(stats: CoverEnhancementStats, console: Console) -> None:
+    if stats.checked == 0:
+        return
+
+    if stats.replaced == 0 and stats.missing_candidates == 0 and stats.failures == 0:
+        return
+
+    console.print(
+        "[dim]封面增强："
+        f"检查 {stats.checked} 篇，"
+        f"替换 {stats.replaced} 篇（opus {stats.replaced_from_opus} / "
+        f"archive {stats.replaced_from_archive}），"
+        f"无候选 {stats.missing_candidates} 篇，"
+        f"失败 {stats.failures} 篇[/dim]"
+    )
 
 
 # ── 解析器构建 ────────────────────────────────────────────────────────────────

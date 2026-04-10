@@ -61,13 +61,11 @@ load_xcode_project_metadata() {
     PROJECT_SPEC="$REPO_ROOT/project.yml"
     PROJECT="$REPO_ROOT/YSVideoPlayer.xcodeproj"
     SCHEME="YSVideoPlayerApp"
-    DERIVED_DATA_DIR="$project_dir/.xcodebuild"
 
     export REPO_ROOT
     export PROJECT_SPEC
     export PROJECT
     export SCHEME
-    export DERIVED_DATA_DIR
 }
 
 require_cli() {
@@ -104,9 +102,16 @@ xcode_build_setting() {
         -project "$PROJECT" \
         -scheme "$SCHEME" \
         -configuration "$build_config" \
-        -derivedDataPath "$DERIVED_DATA_DIR" \
         -showBuildSettings 2>/dev/null |
         awk -F ' = ' -v key="$setting_name" '$1 ~ "[[:space:]]" key "$" { print $2; exit }'
+}
+
+derived_data_dir_for_config() {
+    local build_config build_dir
+
+    build_config="$(canonical_build_config "$1")"
+    build_dir="$(xcode_build_setting "$build_config" "BUILD_DIR")"
+    echo "${build_dir%/Build/Products}"
 }
 
 resolve_xcode_build_metadata() {
@@ -129,11 +134,13 @@ resolve_xcode_build_metadata() {
 }
 
 app_bundle_path_for_config() {
-    local project_dir="$1"
-    local build_config
+    local _project_dir="$1"
+    local build_config built_products_dir full_product_name
 
     build_config="$(canonical_build_config "$2")"
-    echo "$project_dir/.xcodebuild/Build/Products/$build_config/$APP_NAME.app"
+    built_products_dir="$(xcode_build_setting "$build_config" "BUILT_PRODUCTS_DIR")"
+    full_product_name="$(xcode_build_setting "$build_config" "FULL_PRODUCT_NAME")"
+    echo "$built_products_dir/$full_product_name"
 }
 
 print_bundle_symlink_note() {

@@ -17,3 +17,9 @@
 # Xcode
 DerivedData/
 *.xcuserstate
+**.xcodeproj/
+
+# Project-specific
+/build-logs/
+**/experiments/
+**/test-output/

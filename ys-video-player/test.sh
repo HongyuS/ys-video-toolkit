@@ -43,13 +43,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 generate_xcode_project
+DERIVED_DATA_DIR="$(derived_data_dir_for_config "Debug")"
 
 CMD=(
     xcodebuild
     -project "$PROJECT"
     -scheme "$SCHEME"
     -configuration Debug
-    -derivedDataPath "$DERIVED_DATA_DIR"
     -destination "platform=macOS"
     -parallel-testing-enabled YES
 )
