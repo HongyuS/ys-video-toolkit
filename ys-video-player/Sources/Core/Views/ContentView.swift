@@ -24,6 +24,29 @@ enum AppTab: String, CaseIterable {
     }
 }
 
+enum WaterfallGridLayout {
+    static let targetCardWidth: CGFloat = 320
+    static let minColumns = 2
+    static let maxColumns = 8
+    static let maxMeasuredWidth = targetCardWidth * CGFloat(maxColumns)
+    
+    static func clampedWidth(for availableWidth: CGFloat) -> CGFloat {
+        guard availableWidth.isFinite, availableWidth > 0 else {
+            return targetCardWidth * CGFloat(minColumns)
+        }
+        
+        return min(
+            max(availableWidth, targetCardWidth * CGFloat(minColumns)),
+            maxMeasuredWidth
+        )
+    }
+    
+    static func columnCount(for availableWidth: CGFloat) -> Int {
+        let width = clampedWidth(for: availableWidth)
+        return min(maxColumns, max(minColumns, Int(width / targetCardWidth)))
+    }
+}
+
 public struct ContentView: View {
     @State private var store = VideoStore()
     @State private var selectedTab: AppTab = .timeline
@@ -138,7 +161,9 @@ public struct ContentView: View {
     
     private var allVideosView: some View {
         GeometryReader { geometry in
-            let columnCount = max(2, Int(geometry.size.width / 320))
+            let availableWidth = WaterfallGridLayout.clampedWidth(for: geometry.size.width)
+            let columnCount = WaterfallGridLayout.columnCount(for: geometry.size.width)
+            
             ScrollView {
                 WaterfallGrid(
                     data: store.searchFilteredArticles,
@@ -150,6 +175,7 @@ public struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .frame(maxWidth: availableWidth, alignment: .topLeading)
                 .padding()
             }
         }

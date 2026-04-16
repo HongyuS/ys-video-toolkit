@@ -154,3 +154,23 @@ import Testing
     #expect(parsed.summaryParagraphs == ["这是纯描述", "没有角色配音表"])
     #expect(parsed.cvEntries.isEmpty)
 }
+
+@Test func waterfallGridLayoutKeepsNormalWindowColumnCounts() {
+    #expect(WaterfallGridLayout.columnCount(for: 640) == 2)
+    #expect(WaterfallGridLayout.columnCount(for: 1200) == 3)
+    #expect(WaterfallGridLayout.columnCount(for: 1920) == 6)
+}
+
+@Test func waterfallGridLayoutClampsUnboundedMeasuredWidths() {
+    let absurdWidth = CGFloat(2_569_126_465)
+
+    #expect(
+        WaterfallGridLayout.clampedWidth(for: absurdWidth) == WaterfallGridLayout.maxMeasuredWidth)
+    #expect(WaterfallGridLayout.columnCount(for: absurdWidth) == WaterfallGridLayout.maxColumns)
+}
+
+@Test func waterfallGridLayoutFallsBackForInvalidWidths() {
+    #expect(WaterfallGridLayout.clampedWidth(for: 0) == 640)
+    #expect(WaterfallGridLayout.columnCount(for: 0) == 2)
+    #expect(WaterfallGridLayout.columnCount(for: .nan) == 2)
+}
