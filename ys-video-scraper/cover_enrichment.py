@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import httpx
 from PIL import Image, ImageStat, UnidentifiedImageError
 
+from official_cover import is_official_url, is_placeholder_cover, looks_like_snapshot_cover
+
 if TYPE_CHECKING:
     from models import VideoArticle
 
@@ -120,11 +122,7 @@ async def _enrich_one_article(
         stats.checked += 1
 
         try:
-            if article.video_cover and not _looks_like_snapshot_cover(article.video_cover):
-                stats.skipped += 1
-                return
-
-            if not await _needs_cover_fallback(client, article.video_cover):
+            if not await _needs_cover_fallback(client, article):
                 stats.skipped += 1
                 return
 
@@ -147,8 +145,27 @@ async def _enrich_one_article(
             stats.failures += 1
 
 
-async def _needs_cover_fallback(client: httpx.AsyncClient, cover_url: str | None) -> bool:
+async def _needs_cover_fallback(  # noqa: PLR0911
+    client: httpx.AsyncClient,
+    article: VideoArticle,
+) -> bool:
+    cover_url = article.video_cover
     if not cover_url:
+        return True
+
+    if article.cover_source in {"official_ext", "official_poster", "official_content_image"}:
+        return False
+
+    if article.cover_source in {"official_snapshot", "official_holder"}:
+        return True
+
+    if is_placeholder_cover(cover_url):
+        return True
+
+    if looks_like_snapshot_cover(cover_url):
+        return True
+
+    if not is_official_url(cover_url):
         return True
 
     try:
@@ -345,11 +362,6 @@ def _clean_url(url: str) -> str | None:
     if url.startswith("http://"):
         return "https://" + url.removeprefix("http://")
     return url
-
-
-def _looks_like_snapshot_cover(url: str) -> bool:
-    normalized = url.lower()
-    return "x-oss-process=video%2fsnapshot" in normalized or "x-oss-process=video/snapshot" in normalized
 
 
 def _as_dict(value: Any) -> JSONDict:

@@ -35,7 +35,7 @@ from rich.progress import (
 from rich.table import Table
 
 from cover_enrichment import CoverEnhancementStats, enrich_article_covers
-from scraper import fetch_articles
+from scraper import FetchProgressTarget, fetch_articles
 from storage import ArticleStore
 
 if TYPE_CHECKING:
@@ -81,8 +81,7 @@ async def _cmd_sync(args: argparse.Namespace, console: Console) -> int:
             page_size=page_size,
             concurrency=concurrency,
             stop_if_max_id_known=stop_id,
-            progress=progress,
-            task_id=task_id,
+            progress_target=FetchProgressTarget(progress=progress, task_id=task_id),
         )
 
     cover_stats = await enrich_article_covers(articles, concurrency=min(3, concurrency))

@@ -19,6 +19,8 @@ class VideoArticle:
     description: str
     extra_videos: list[dict[str, str | None]] = field(default_factory=list)
     fetched_at: str = ""
+    cover_source: str = ""
+    cover_confidence: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """将文章序列化为普通字典，便于 JSON 序列化"""

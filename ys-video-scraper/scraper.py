@@ -12,15 +12,25 @@ from __future__ import annotations
 
 import asyncio
 import math
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 from bs4 import BeautifulSoup, Tag
 
 from models import VideoArticle
+from official_cover import resolve_official_cover
 
 if TYPE_CHECKING:
     from rich.progress import Progress, TaskID
+
+
+@dataclass(slots=True)
+class FetchProgressTarget:
+    """抓取流程使用的进度条目标。"""
+
+    progress: Progress
+    task_id: TaskID
 
 # ── API 常量 ──────────────────────────────────────────────────────────────────
 _API_BASE = "https://act-api-takumi-static.mihoyo.com/content_v2_user"
@@ -68,6 +78,27 @@ async def _fetch_page(
     return cast("dict[str, Any]", payload["data"])
 
 
+async def _fetch_article_detail(client: httpx.AsyncClient, article_id: int) -> dict[str, Any]:
+    """获取单篇文章详情。"""
+    resp = await client.get(
+        f"{_API_BASE}/app/{_APP_KEY}/getContent",
+        params={
+            "iAppId": _APP_ID,
+            "iInfoId": article_id,
+            "sLangKey": _LANG,
+            "iAround": 0,
+        },
+        headers=_HEADERS,
+        timeout=30.0,
+    )
+    resp.raise_for_status()
+    payload: dict[str, Any] = resp.json()
+    if payload.get("retcode") != 0:
+        msg = f"详情 API 返回错误: {payload}"
+        raise RuntimeError(msg)
+    return cast("dict[str, Any]", payload["data"])
+
+
 # ── HTML 解析 ─────────────────────────────────────────────────────────────────
 
 def _tag_str(tag: Tag, attr: str, default: str = "") -> str:
@@ -76,6 +107,111 @@ def _tag_str(tag: Tag, attr: str, default: str = "") -> str:
     if isinstance(val, list):
         return str(val[0]) if val else default
     return str(val) if val else default
+
+
+def _extract_video_url(video_tag: Tag) -> str:
+    """提取 video/src 或 source/src 中的视频地址。"""
+    video_url = _tag_str(video_tag, "src")
+    if video_url:
+        return video_url
+
+    source = video_tag.find("source")
+    if isinstance(source, Tag):
+        return _tag_str(source, "src")
+
+    return ""
+
+
+def _collect_extra_videos(video_tags: list[Tag]) -> list[dict[str, str | None]]:
+    """收集文章中主视频之外的额外视频信息。"""
+    extra_videos: list[dict[str, str | None]] = []
+    for tag in video_tags[1:]:
+        src = _extract_video_url(tag)
+        if not src:
+            continue
+        extra_videos.append({"video_url": src, "video_cover": _tag_str(tag, "poster") or None})
+    return extra_videos
+
+
+def _extract_description(soup: BeautifulSoup) -> str:
+    """移除视频节点后提取正文描述。"""
+    for video in soup.find_all("video"):
+        video.decompose()
+
+    paragraphs = [p.get_text(strip=True) for p in soup.find_all("p") if p.get_text(strip=True)]
+    try:
+        cut = next(i for i, text in enumerate(paragraphs) if text.startswith("关于《原神》"))
+        paragraphs = paragraphs[:cut]
+    except StopIteration:
+        pass
+
+    return "\n".join(paragraphs).strip()
+
+
+def _needs_detail_refresh(article: VideoArticle) -> bool:
+    """仅对官网结果已明确失败的文章触发详情补查。"""
+    if not article.video_cover:
+        return True
+    return article.cover_source in {"official_holder", "unresolved"}
+
+
+def _cover_rank(article: VideoArticle) -> int:
+    ranks = {
+        "official_poster": 5,
+        "official_ext": 4,
+        "official_snapshot": 3,
+        "official_content_image": 2,
+        "official_holder": 1,
+        "unresolved": 0,
+    }
+    return ranks.get(article.cover_source, 0)
+
+
+def _should_replace_cover(current: VideoArticle, candidate: VideoArticle) -> bool:
+    """判断详情补查结果是否优于列表结果。"""
+    current_rank = _cover_rank(current)
+    candidate_rank = _cover_rank(candidate)
+    if candidate_rank != current_rank:
+        return candidate_rank > current_rank
+    if not current.video_cover and candidate.video_cover:
+        return True
+    if current.cover_confidence != candidate.cover_confidence:
+        confidence_rank = {"none": 0, "low": 1, "medium": 2, "high": 3}
+        return confidence_rank.get(candidate.cover_confidence, 0) > confidence_rank.get(
+            current.cover_confidence,
+            0,
+        )
+    return False
+
+
+async def _refresh_low_confidence_articles(
+    client: httpx.AsyncClient,
+    articles: list[VideoArticle],
+    *,
+    concurrency: int,
+) -> None:
+    """对低置信文章补查详情，并在结果更优时替换封面。"""
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def refresh_one(index: int, article: VideoArticle) -> None:
+        if not _needs_detail_refresh(article):
+            return
+        async with semaphore:
+            try:
+                detail_raw = await _fetch_article_detail(client, article.article_id)
+            except (httpx.HTTPError, RuntimeError):
+                return
+
+        detail_article = _parse_article(detail_raw)
+        if detail_article and _should_replace_cover(article, detail_article):
+            articles[index] = detail_article
+
+    tasks = [
+        asyncio.create_task(refresh_one(index, article))
+        for index, article in enumerate(articles)
+    ]
+    if tasks:
+        await asyncio.gather(*tasks)
 
 
 def _parse_article(raw: dict[str, Any]) -> VideoArticle | None:
@@ -94,41 +230,13 @@ def _parse_article(raw: dict[str, Any]) -> VideoArticle | None:
         return None
 
     primary = video_tags[0]
-    video_url = _tag_str(primary, "src")
-
-    # fallback：从 <source> 子元素获取
-    if not video_url:
-        source = primary.find("source")
-        if isinstance(source, Tag):
-            video_url = _tag_str(source, "src")
-
+    video_url = _extract_video_url(primary)
     if not video_url:
         return None
 
-    video_cover: str | None = _tag_str(primary, "poster") or None
-
-    # 额外视频（文章含多个 <video>）
-    extra_videos: list[dict[str, str | None]] = []
-    for tag in video_tags[1:]:
-        src = _tag_str(tag, "src")
-        if not src:
-            src_el = tag.find("source")
-            if isinstance(src_el, Tag):
-                src = _tag_str(src_el, "src")
-        if src:
-            extra_videos.append({"video_url": src, "video_cover": _tag_str(tag, "poster") or None})
-
-    # 描述：移除 <video> 后提取段落纯文本
-    for v in soup.find_all("video"):
-        v.decompose()
-
-    paragraphs = [p.get_text(strip=True) for p in soup.find_all("p") if p.get_text(strip=True)]
-    # 截断通用尾部"关于《原神》"段落
-    try:
-        cut = next(i for i, t in enumerate(paragraphs) if t.startswith("关于《原神》"))
-        paragraphs = paragraphs[:cut]
-    except StopIteration:
-        pass
+    resolved_cover = resolve_official_cover(raw, soup=soup, primary_video=primary)
+    extra_videos = _collect_extra_videos(video_tags)
+    description = _extract_description(soup)
 
     article_id = int(raw["iInfoId"])
     return VideoArticle(
@@ -137,9 +245,11 @@ def _parse_article(raw: dict[str, Any]) -> VideoArticle | None:
         publish_time=str(raw.get("dtStartTime") or raw.get("dtCreateTime") or ""),
         article_url=f"{_NEWS_DETAIL_BASE}/{article_id}",
         video_url=video_url,
-        video_cover=video_cover,
-        description="\n".join(paragraphs).strip(),
+        video_cover=resolved_cover.url,
+        description=description,
         extra_videos=extra_videos,
+        cover_source=resolved_cover.source,
+        cover_confidence=resolved_cover.confidence,
     )
 
 
@@ -151,8 +261,7 @@ async def fetch_articles(
     page_size: int = 100,
     concurrency: int = 5,
     stop_if_max_id_known: int = 0,
-    progress: Progress,
-    task_id: TaskID,
+    progress_target: FetchProgressTarget,
 ) -> tuple[list[VideoArticle], int]:
     """
     并发拉取所有文章页并解析，返回 (videos, page1_max_id)。
@@ -174,22 +283,22 @@ async def fetch_articles(
         if max_pages > 0:
             total_pages = min(total_pages, max_pages)
 
-        progress.update(task_id, total=total_pages)
-        progress.advance(task_id)
+        progress_target.progress.update(progress_target.task_id, total=total_pages)
+        progress_target.progress.advance(progress_target.task_id)
 
         first_items: list[dict[str, Any]] = cast("list[dict[str, Any]]", first_data["list"])
 
         # 增量早退：第 1 页最新 ID ≤ 已知最大 ID → 无需继续
         page1_max_id = max((int(item["iInfoId"]) for item in first_items), default=0)
         if stop_if_max_id_known > 0 and page1_max_id <= stop_if_max_id_known:
-            progress.update(task_id, completed=total_pages)
+            progress_target.progress.update(progress_target.task_id, completed=total_pages)
             return [], page1_max_id
 
         # ── 并发拉取第 2~N 页 ────────────────────────────────────────────────
         async def fetch_one(p: int) -> list[dict[str, Any]]:
             async with semaphore:
                 data = await _fetch_page(client, p, page_size)
-                progress.advance(task_id)
+                progress_target.progress.advance(progress_target.task_id)
                 return cast("list[dict[str, Any]]", data["list"])
 
         remaining: list[list[dict[str, Any]]] = []
@@ -199,17 +308,19 @@ async def fetch_articles(
             ]
             remaining = list(await asyncio.gather(*tasks))
 
-    # ── 解析所有页 ────────────────────────────────────────────────────────────
-    results: list[VideoArticle] = []
-    for item in first_items:
-        article = _parse_article(item)
-        if article:
-            results.append(article)
-    for page_items in remaining:
-        for item in page_items:
+        # ── 解析所有页 ────────────────────────────────────────────────────────
+        results: list[VideoArticle] = []
+        for item in first_items:
             article = _parse_article(item)
             if article:
                 results.append(article)
+        for page_items in remaining:
+            for item in page_items:
+                article = _parse_article(item)
+                if article:
+                    results.append(article)
+
+        await _refresh_low_confidence_articles(client, results, concurrency=min(3, concurrency))
 
     return results, page1_max_id
 
