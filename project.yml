@@ -5,6 +5,9 @@ options:
   developmentLanguage: zh-Hans
   deploymentTarget:
     macOS: "26.0"
+  fileTypes:
+    icon:
+      file: true
   xcodeVersion: "26.0"
   groupSortPosition: top
 
@@ -51,6 +54,8 @@ targets:
     productName: 天空岛档案
     sources:
       - path: ys-video-player/XcodeApp
+      - path: ys-video-player/Resources/Celestia.icon
+        buildPhase: resources
     dependencies:
       - target: YSVideoPlayerCore
         embed: true
@@ -83,6 +88,7 @@ targets:
             --output-filename scraper
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: Celestia
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: YES
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         DEAD_CODE_STRIPPING: YES
