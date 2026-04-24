@@ -23,8 +23,10 @@ struct TimelineView: View {
     private let lineX: CGFloat = 22
 
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView(columnVisibility: .constant(.all)) {
             timelineSidebar
+                .navigationSplitViewColumnWidth(sidebarWidth)
+        } detail: {
             videoList
         }
     }
@@ -67,7 +69,6 @@ struct TimelineView: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            .frame(width: sidebarWidth)
             .contentShape(Rectangle())
             // 鼠标离开侧栏时重置 hover
             .onHover { hovering in
@@ -151,7 +152,7 @@ struct TimelineView: View {
     private var videoList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                LazyVStack(spacing: 0) {
                     ForEach(groupedArticles, id: \.key) { group in
                         Section {
                             LazyVStack(spacing: 14) {
@@ -210,7 +211,6 @@ struct TimelineView: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
-        .background(.bar)
     }
 
     // MARK: - 辅助方法
