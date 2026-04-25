@@ -2,47 +2,12 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "ys-video-player: Build Debug SwiftPM App",
-            "type": "shell",
-            "command": "swift",
-            "args": [
-                "build",
-                "--product",
-                "YSVideoPlayer"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
-            },
-            "group": "build",
-            "problemMatcher": [
-                "$swiftc"
-            ]
-        },
-        {
-            "label": "ys-video-player: Build Release SwiftPM App",
-            "type": "shell",
-            "command": "swift",
-            "args": [
-                "build",
-                "-c",
-                "release",
-                "--product",
-                "YSVideoPlayer"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
-            },
-            "problemMatcher": [
-                "$swiftc"
-            ]
-        },
-        {
             "label": "ys-video-player: Build Debug App Bundle",
             "type": "shell",
             "command": "bash",
             "args": [
-                "run.sh",
-                "--build-only"
+                "build.sh",
+                "--debug"
             ],
             "options": {
                 "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
@@ -50,8 +15,19 @@
             "group": {
                 "kind": "build",
                 "isDefault": true
+            }
+        },
+        {
+            "label": "ys-video-player: Build Release App Bundle",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "build.sh"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
             },
-            "problemMatcher": []
+            "group": "build"
         },
         {
             "label": "ys-video-player: Build and Run Debug App",
@@ -62,8 +38,7 @@
             ],
             "options": {
                 "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
-            },
-            "problemMatcher": []
+            }
         },
         {
             "label": "ys-video-player: Reopen Debug App",
@@ -75,8 +50,7 @@
             ],
             "options": {
                 "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
-            },
-            "problemMatcher": []
+            }
         },
         {
             "label": "ys-video-player: Test",
@@ -88,8 +62,10 @@
             "options": {
                 "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
             },
-            "group": "test",
-            "problemMatcher": []
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            }
         },
         {
             "label": "ys-video-player: Test Coverage",
@@ -102,8 +78,7 @@
             "options": {
                 "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
             },
-            "group": "test",
-            "problemMatcher": []
+            "group": "test"
         },
         {
             "label": "ys-video-player: Test Destructive Cache Clear",
@@ -118,33 +93,7 @@
             "options": {
                 "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
             },
-            "group": "test",
-            "problemMatcher": []
-        },
-        {
-            "label": "ys-video-player: Prepare Debug SwiftPM App",
-            "type": "shell",
-            "command": "bash",
-            "args": [
-                "build.sh",
-                "--debug"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
-            },
-            "problemMatcher": []
-        },
-        {
-            "label": "ys-video-player: Prepare Release SwiftPM App",
-            "type": "shell",
-            "command": "bash",
-            "args": [
-                "build.sh"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
-            },
-            "problemMatcher": []
+            "group": "test"
         }
     ]
 }
