@@ -13,8 +13,10 @@ options:
 
 settings:
   base:
-    ARCHS: arm64
+    ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
     DEVELOPMENT_LANGUAGE: zh-Hans
+    "EXCLUDED_ARCHS[sdk=macosx*]": x86_64
     SWIFT_VERSION: "6.2"
     SDKROOT: macosx
     DEAD_CODE_STRIPPING: YES
@@ -40,6 +42,7 @@ targets:
       - sdk: AVFoundation.framework
     settings:
       base:
+        ENABLE_MODULE_VERIFIER: YES
         PRODUCT_BUNDLE_IDENTIFIER: io.teyvat.ys-video-player.core
         PRODUCT_NAME: YSVideoPlayerCore
         GENERATE_INFOPLIST_FILE: YES
