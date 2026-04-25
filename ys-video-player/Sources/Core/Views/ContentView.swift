@@ -366,8 +366,26 @@ private final class ToolbarSearchFieldControl: NSSearchField {
 @MainActor
 private final class ToolbarSearchFieldCell: NSSearchFieldCell {
     private enum Metrics {
-        static let horizontalInset: CGFloat = 0.5
-        static let verticalOutset: CGFloat = 5
+        static let focusRingHorizontalInset: CGFloat = 0.5
+        static let focusRingVerticalOutset: CGFloat = 5
+        static let horizontalContentPadding: CGFloat = 0  // without this zero padding, the search icon would have incorrect placement
+    }
+    
+    override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
+        var buttonRect = super.searchButtonRect(forBounds: rect)
+        buttonRect.size.width += Metrics.horizontalContentPadding * 2
+        return buttonRect
+    }
+    
+    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
+        super.searchTextRect(forBounds: rect).insetBy(dx: Metrics.horizontalContentPadding * 2, dy: 0)
+    }
+    
+    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        var buttonRect = super.cancelButtonRect(forBounds: rect)
+        buttonRect.origin.x -= Metrics.horizontalContentPadding * 2
+        buttonRect.size.width += Metrics.horizontalContentPadding * 2
+        return buttonRect
     }
     
     override func focusRingMaskBounds(forFrame cellFrame: NSRect, in controlView: NSView) -> NSRect
@@ -385,6 +403,6 @@ private final class ToolbarSearchFieldCell: NSSearchFieldCell {
     }
     
     private func focusRingRect(for cellFrame: NSRect) -> NSRect {
-        cellFrame.insetBy(dx: Metrics.horizontalInset, dy: -Metrics.verticalOutset)
+        cellFrame.insetBy(dx: Metrics.focusRingHorizontalInset, dy: -Metrics.focusRingVerticalOutset)
     }
 }

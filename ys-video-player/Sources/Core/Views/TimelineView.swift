@@ -12,8 +12,8 @@ struct TimelineView: View {
     /// 点击时间线触发的跳转目标
     @State private var scrollTarget: String?
     
-    private let sidebarWidth: CGFloat = 130
-    private let sidebarMinWidth: CGFloat = 130
+    private let sidebarWidth: CGFloat = 120
+    private let sidebarMinWidth: CGFloat = 100
     private let sidebarMaxWidth: CGFloat = 160
     private let baseItemHeight: CGFloat = 72
     private let thumbnailSize: CGFloat = 240
