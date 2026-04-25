@@ -3,6 +3,17 @@ import Testing
 
 @testable import YSVideoPlayerCore
 
+private let destructiveCacheTestsFlagURL = URL(
+    fileURLWithPath: "/tmp/ysvp-enable-destructive-cache-tests")
+
+private func destructiveCacheTestsEnabled() -> Bool {
+    if ProcessInfo.processInfo.environment["YSVP_ENABLE_DESTRUCTIVE_CACHE_TESTS"] == "1" {
+        return true
+    }
+
+    return FileManager.default.fileExists(atPath: destructiveCacheTestsFlagURL.path)
+}
+
 @Test func appPathsDatabaseURL() {
     let url = AppPaths.databaseURL
     #expect(url.lastPathComponent == "articles.db")
@@ -27,7 +38,12 @@ import Testing
     #expect(size >= 0)
 }
 
-@Test func imageCacheClearSucceeds() async throws {
+@Test
+func imageCacheClearSucceeds() async throws {
+    guard destructiveCacheTestsEnabled() else {
+        try Test.cancel("默认禁用破坏性缓存测试；请通过 test.sh 的 --enable-destructive-tests 手动启用。")
+    }
+
     try await ImageCacheService.shared.clearCache()
     let size = try await ImageCacheService.shared.cacheSize()
     #expect(size == 0)

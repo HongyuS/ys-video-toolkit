@@ -5,22 +5,44 @@
 #   bash test.sh                     # 并行运行全部测试
 #   bash test.sh --coverage          # 并行运行测试并生成覆盖率数据
 #   bash test.sh --filter YSVideoPlayerTests/imageCacheClearSucceeds # 运行指定测试
+#   bash test.sh --enable-destructive-tests --filter YSVideoPlayerTests/imageCacheClearSucceeds
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/scripts/app_bundle_metadata.sh"
 load_xcode_project_metadata "$SCRIPT_DIR"
+SCHEME="YSVideoPlayerTests"
 
 cd "$REPO_ROOT"
 
 ENABLE_COVERAGE=false
+ENABLE_DESTRUCTIVE_TESTS=false
 FILTER=""
+DESTRUCTIVE_TESTS_FLAG_FILE="/tmp/ysvp-enable-destructive-cache-tests"
+
+rm -f "$DESTRUCTIVE_TESTS_FLAG_FILE"
+trap 'rm -f "$DESTRUCTIVE_TESTS_FLAG_FILE"' EXIT
+
+only_testing_filters_for() {
+    local filter="$1"
+    local last_segment="${filter##*/}"
+
+    printf '%s\n' "$filter"
+
+    if [[ "$filter" == */* && "$last_segment" != *'('* && "$last_segment" != *')'* ]]; then
+        printf '%s()\n' "$filter"
+    fi
+}
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
     --coverage)
         ENABLE_COVERAGE=true
+        shift
+        ;;
+    --enable-destructive-tests)
+        ENABLE_DESTRUCTIVE_TESTS=true
         shift
         ;;
     --filter)
@@ -32,7 +54,7 @@ while [[ $# -gt 0 ]]; do
         shift 2
         ;;
     -h | --help)
-        sed -n '1,8p' "$0"
+        sed -n '1,9p' "$0"
         exit 0
         ;;
     *)
@@ -62,7 +84,16 @@ if [[ -n "$FILTER" ]]; then
     if [[ "$FILTER" != */* ]]; then
         FILTER="YSVideoPlayerTests/$FILTER"
     fi
-    CMD+=("-only-testing:$FILTER")
+    while IFS= read -r only_testing_filter; do
+        CMD+=("-only-testing:$only_testing_filter")
+    done < <(only_testing_filters_for "$FILTER")
+fi
+
+if [[ "$ENABLE_DESTRUCTIVE_TESTS" == true ]]; then
+    export YSVP_ENABLE_DESTRUCTIVE_CACHE_TESTS=1
+    : >"$DESTRUCTIVE_TESTS_FLAG_FILE"
+    echo ">>> 已手动启用破坏性缓存测试"
+    echo ">>> 破坏性测试标记文件: $DESTRUCTIVE_TESTS_FLAG_FILE"
 fi
 
 CMD+=(

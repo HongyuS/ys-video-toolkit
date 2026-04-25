@@ -106,6 +106,22 @@
             "problemMatcher": []
         },
         {
+            "label": "ys-video-player: Test Destructive Cache Clear",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "test.sh",
+                "--enable-destructive-tests",
+                "--filter",
+                "YSVideoPlayerTests/imageCacheClearSucceeds"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
             "label": "ys-video-player: Prepare Debug SwiftPM App",
             "type": "shell",
             "command": "bash",

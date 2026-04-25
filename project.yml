@@ -24,7 +24,7 @@ settings:
 packages:
   SQLiteData:
     url: https://github.com/pointfreeco/sqlite-data
-    from: "1.0.0"
+    from: "1.6.0"
 
 targets:
   YSVideoPlayerCore:
@@ -82,6 +82,16 @@ targets:
           SCRAPER_CACHE_DIR="${PROJECT_TEMP_DIR}/scraper-cache"
 
           mkdir -p "$SCRAPER_CACHE_DIR"
+
+          case "${PROJECT_TEMP_DIR:-}" in
+            *"/Index.noindex/Build/"*)
+              echo "检测到 Xcode 索引构建；跳过真实 scraper 编译，写入轻量占位可执行文件。"
+              printf '%s\n' '#!/bin/sh' 'echo "Index build placeholder scraper (not for runtime use)." >&2' 'exit 0' > "$SCRAPER_CACHE_DIR/scraper"
+              chmod +x "$SCRAPER_CACHE_DIR/scraper"
+              exit 0
+              ;;
+          esac
+
           echo "准备 scraper 构建产物..."
           bash "$SCRAPER_DIR/build.sh" \
             --output-dir "$SCRAPER_CACHE_DIR" \
@@ -176,3 +186,17 @@ schemes:
       region: CN
     archive:
       config: Release
+  YSVideoPlayerTests:
+    build:
+      targets:
+        YSVideoPlayerCore: [build]
+        YSVideoPlayerTests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: true
+      coverageTargets:
+        - YSVideoPlayerCore
+      targets:
+        - name: YSVideoPlayerTests
+          parallelizable: true
+          randomExecutionOrder: true
