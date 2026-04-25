@@ -66,11 +66,16 @@ public struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 
             case .empty:
-                ContentUnavailableView(
-                    "暂无视频",
-                    systemImage: "video.slash",
-                    description: Text("点击右上角刷新按钮获取最新视频")
-                )
+                ContentUnavailableView {
+                    Label("暂无视频", systemImage: "video.slash")
+                } description: {
+                    Text("点击工具栏中的刷新按钮获取最新视频")
+                } actions: {
+                    Button("刷新") {
+                        Task { await store.refresh() }
+                    }
+                    .disabled(store.isRefreshing || store.state == .loading)
+                }
                 
             case .loaded:
                 tabContent
@@ -87,6 +92,10 @@ public struct ContentView: View {
                 }
             }
         }
+        .navigationDestination(for: Article.self) { article in
+            VideoDetailView(article: article)
+        }
+        .navigationTitle("天空岛档案")
         .toolbar {
             ToolbarItem(id: "refresh", placement: .automatic) {
                 Button {
@@ -102,17 +111,16 @@ public struct ContentView: View {
             
             ToolbarItem(id: "search", placement: .automatic) {
                 ToolbarSearchField(
-                    text: $store.searchText,
+                    text: Binding(
+                        get: { store.searchText },
+                        set: { store.searchText = $0 }
+                    ),
                     placeholder: "搜索视频",
                     width: 200
                 )
                 .accessibilityLabel("搜索视频")
             }
         }
-        .navigationDestination(for: Article.self) { article in
-            VideoDetailView(article: article)
-        }
-        .navigationTitle("天空岛档案")
         .task {
             await store.initialLoad()
         }
@@ -195,6 +203,7 @@ extension VideoStore.State {
     }
 }
 
+@MainActor
 private struct ToolbarSearchField: NSViewRepresentable {
     @Binding var text: String
     
@@ -205,37 +214,57 @@ private struct ToolbarSearchField: NSViewRepresentable {
         Coordinator(text: $text)
     }
     
-    func makeNSView(context: Context) -> NSSearchField {
-        let searchField = NSSearchField()
+    func makeNSView(context: Context) -> ToolbarSearchFieldContainer {
+        let container = ToolbarSearchFieldContainer(preferredWidth: width)
+        let searchField = container.searchField
+        
         searchField.delegate = context.coordinator
+        searchField.focusRingType = .default
         searchField.placeholderString = placeholder
         searchField.stringValue = text
+        searchField.controlSize = .regular
+        searchField.isBordered = true
+        searchField.bezelStyle = .roundedBezel
+        searchField.drawsBackground = true
         searchField.sendsSearchStringImmediately = true
         searchField.setContentHuggingPriority(.required, for: .horizontal)
         searchField.setContentCompressionResistancePriority(.required, for: .horizontal)
         
-        let widthConstraint = searchField.widthAnchor.constraint(equalToConstant: width)
-        widthConstraint.isActive = true
-        context.coordinator.widthConstraint = widthConstraint
-        
-        return searchField
-    }
-    
-    func updateNSView(_ nsView: NSSearchField, context: Context) {
-        if nsView.stringValue != text {
-            nsView.stringValue = text
+        if let cell = searchField.cell as? NSSearchFieldCell {
+            cell.isScrollable = true
         }
         
-        if nsView.placeholderString != placeholder {
-            nsView.placeholderString = placeholder
-        }
-        
-        context.coordinator.widthConstraint?.constant = width
+        return container
     }
     
+    func updateNSView(_ nsView: ToolbarSearchFieldContainer, context: Context) {
+        let searchField = nsView.searchField
+        
+        if searchField.stringValue != text {
+            searchField.stringValue = text
+        }
+        
+        if searchField.placeholderString != placeholder {
+            searchField.placeholderString = placeholder
+        }
+        
+        nsView.preferredWidth = width
+        nsView.updateLayoutMetrics()
+    }
+    
+    @available(macOS 13.0, *)
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        nsView: ToolbarSearchFieldContainer,
+        context: Context
+    ) -> CGSize? {
+        nsView.preferredWidth = width
+        return nsView.intrinsicContentSize
+    }
+    
+    @MainActor
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         @Binding var text: String
-        var widthConstraint: NSLayoutConstraint?
         
         init(text: Binding<String>) {
             _text = text
@@ -248,5 +277,108 @@ private struct ToolbarSearchField: NSViewRepresentable {
             
             text = searchField.stringValue
         }
+    }
+}
+
+@MainActor
+private final class ToolbarSearchFieldContainer: NSView {
+    private enum Metrics {
+        static let fieldHeightAdjustment: CGFloat = 0
+    }
+    
+    let searchField = ToolbarSearchFieldControl(frame: .zero)
+    private let fieldHeightConstraint: NSLayoutConstraint
+    
+    var preferredWidth: CGFloat {
+        didSet {
+            guard oldValue != preferredWidth else {
+                return
+            }
+            
+            invalidateIntrinsicContentSize()
+        }
+    }
+    
+    override var wantsDefaultClipping: Bool {
+        false
+    }
+    
+    init(preferredWidth: CGFloat) {
+        self.preferredWidth = preferredWidth
+        self.fieldHeightConstraint = searchField.heightAnchor.constraint(
+            equalToConstant: searchField.fittingSize.height + Metrics.fieldHeightAdjustment
+        )
+        super.init(frame: .zero)
+        
+        translatesAutoresizingMaskIntoConstraints = false
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(searchField)
+        
+        NSLayoutConstraint.activate([
+            searchField.leadingAnchor.constraint(equalTo: leadingAnchor),
+            searchField.trailingAnchor.constraint(equalTo: trailingAnchor),
+            searchField.centerYAnchor.constraint(equalTo: centerYAnchor),
+            fieldHeightConstraint,
+        ])
+        
+        updateLayoutMetrics()
+    }
+    
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func updateLayoutMetrics() {
+        fieldHeightConstraint.constant =
+        searchField.fittingSize.height + Metrics.fieldHeightAdjustment
+        searchField.noteFocusRingMaskChanged()
+        invalidateIntrinsicContentSize()
+    }
+    
+    override var intrinsicContentSize: NSSize {
+        return NSSize(
+            width: preferredWidth,
+            height: fieldHeightConstraint.constant
+        )
+    }
+}
+
+@MainActor
+private final class ToolbarSearchFieldControl: NSSearchField {
+    override class var cellClass: AnyClass? {
+        get { ToolbarSearchFieldCell.self }
+        set {}
+    }
+    
+    override func layout() {
+        super.layout()
+        noteFocusRingMaskChanged()
+    }
+}
+
+@MainActor
+private final class ToolbarSearchFieldCell: NSSearchFieldCell {
+    private enum Metrics {
+        static let horizontalInset: CGFloat = 0.5
+        static let verticalOutset: CGFloat = 5
+    }
+    
+    override func focusRingMaskBounds(forFrame cellFrame: NSRect, in controlView: NSView) -> NSRect
+    {
+        focusRingRect(for: cellFrame)
+    }
+    
+    override func drawFocusRingMask(withFrame cellFrame: NSRect, in controlView: NSView) {
+        let rect = focusRingRect(for: cellFrame)
+        NSBezierPath(
+            roundedRect: rect,
+            xRadius: rect.height / 2,
+            yRadius: rect.height / 2
+        ).fill()
+    }
+    
+    private func focusRingRect(for cellFrame: NSRect) -> NSRect {
+        cellFrame.insetBy(dx: Metrics.horizontalInset, dy: -Metrics.verticalOutset)
     }
 }
