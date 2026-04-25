@@ -13,11 +13,13 @@ struct TimelineView: View {
     @State private var scrollTarget: String?
     
     private let sidebarWidth: CGFloat = 130
+    private let sidebarMinWidth: CGFloat = 130
+    private let sidebarMaxWidth: CGFloat = 160
     private let baseItemHeight: CGFloat = 72
     private let thumbnailSize: CGFloat = 240
     private let maxListWidth: CGFloat = 960
     /// 最大额外放大倍率（1.0 + maxExtraScale = 最大缩放比）
-    private let maxExtraScale: CGFloat = 0.15
+    private let maxExtraScale: CGFloat = 0.25
     /// 高斯曲线的标准差（以条目间距为单位，值越大影响范围越广）
     private let gaussianSigma: Double = 1.2
     /// 竖线 X 位置
@@ -26,7 +28,8 @@ struct TimelineView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             timelineSidebar
-                .navigationSplitViewColumnWidth(sidebarWidth)
+                .navigationSplitViewColumnWidth(min: sidebarMinWidth, ideal: sidebarWidth, max: sidebarMaxWidth)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             videoList
         }
