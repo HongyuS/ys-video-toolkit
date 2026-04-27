@@ -13,8 +13,6 @@ struct TimelineView: View {
     @State private var scrollTarget: String?
     
     private let sidebarWidth: CGFloat = 120
-    private let sidebarMinWidth: CGFloat = 100
-    private let sidebarMaxWidth: CGFloat = 160
     private let baseItemHeight: CGFloat = 72
     private let thumbnailSize: CGFloat = 240
     private let maxListWidth: CGFloat = 960
@@ -28,7 +26,7 @@ struct TimelineView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             timelineSidebar
-                .navigationSplitViewColumnWidth(min: sidebarMinWidth, ideal: sidebarWidth, max: sidebarMaxWidth)
+                .navigationSplitViewColumnWidth(sidebarWidth)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             videoList
@@ -108,8 +106,6 @@ struct TimelineView: View {
         let intensity = (scale - 1.0) / maxExtraScale
         
         // 防模糊策略：文字以最大尺寸渲染，仅做 scaleEffect 缩小
-        // scale 1.0 → renderScale = 1/1.15 ≈ 0.87（缩小，不模糊）
-        // scale 1.15 → renderScale = 1.0（原始尺寸，不模糊）
         let maxScale = 1.0 + maxExtraScale
         let renderScale = scale / maxScale
         

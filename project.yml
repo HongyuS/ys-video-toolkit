@@ -43,6 +43,8 @@ targets:
     settings:
       base:
         ENABLE_MODULE_VERIFIER: YES
+        MODULE_VERIFIER_SUPPORTED_LANGUAGES: "objective-c objective-c++"
+        MODULE_VERIFIER_SUPPORTED_LANGUAGE_STANDARDS: "gnu11 gnu++14"
         PRODUCT_BUNDLE_IDENTIFIER: io.teyvat.ys-video-player.core
         PRODUCT_NAME: YSVideoPlayerCore
         GENERATE_INFOPLIST_FILE: YES
