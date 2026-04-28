@@ -11,11 +11,14 @@ struct TimelineView: View {
     @State private var currentVisibleKey: String?
     /// 点击时间线触发的跳转目标
     @State private var scrollTarget: String?
+    /// 当前是否处于程序化滚动中，用于抑制 header onAppear 引发的反馈更新
+    @State private var programmaticScrollKey: String?
     
     private let sidebarWidth: CGFloat = 120
     private let baseItemHeight: CGFloat = 72
     private let thumbnailSize: CGFloat = 240
     private let maxListWidth: CGFloat = 960
+    private let scrollAnimation: Animation = .easeInOut(duration: 0.3)
     /// 最大额外放大倍率（1.0 + maxExtraScale = 最大缩放比）
     private let maxExtraScale: CGFloat = 0.25
     /// 高斯曲线的标准差（以条目间距为单位，值越大影响范围越广）
@@ -84,7 +87,7 @@ struct TimelineView: View {
             }
             .onChange(of: currentVisibleKey) { _, newKey in
                 if let key = newKey {
-                    withAnimation(.easeInOut(duration: 0.3)) {
+                    withAnimation(scrollAnimation) {
                         proxy.scrollTo("sidebar-\(key)", anchor: .center)
                     }
                 }
@@ -110,7 +113,7 @@ struct TimelineView: View {
         let renderScale = scale / maxScale
         
         return Button {
-            scrollTarget = key
+            jumpToSection(key)
         } label: {
             HStack(alignment: .top, spacing: 0) {
                 // 圆点：始终完全不透明，固定在竖线上
@@ -179,7 +182,7 @@ struct TimelineView: View {
                             sectionHeader(for: group.key)
                                 .id(group.key)
                                 .onAppear {
-                                    currentVisibleKey = group.key
+                                    updateVisibleSection(group.key)
                                 }
                         }
                     }
@@ -188,10 +191,17 @@ struct TimelineView: View {
             }
             .onChange(of: scrollTarget) { _, newValue in
                 if let key = newValue {
-                    withAnimation {
-                        proxy.scrollTo(key, anchor: .top)
-                    }
                     scrollTarget = nil
+                    programmaticScrollKey = key
+                    currentVisibleKey = key
+                    
+                    withAnimation(scrollAnimation, completionCriteria: .logicallyComplete) {
+                        proxy.scrollTo(key, anchor: .top)
+                    } completion: {
+                        if programmaticScrollKey == key {
+                            programmaticScrollKey = nil
+                        }
+                    }
                 }
             }
         }
@@ -230,5 +240,15 @@ struct TimelineView: View {
             return (parts[0], parts[1] + "月")
         }
         return (key, "")
+    }
+    
+    private func jumpToSection(_ key: String) {
+        scrollTarget = key
+    }
+    
+    private func updateVisibleSection(_ key: String) {
+        guard programmaticScrollKey == nil else { return }
+        guard currentVisibleKey != key else { return }
+        currentVisibleKey = key
     }
 }

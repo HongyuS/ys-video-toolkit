@@ -190,3 +190,24 @@ func imageCacheClearSucceeds() async throws {
     #expect(WaterfallGridLayout.columnCount(for: 0) == 2)
     #expect(WaterfallGridLayout.columnCount(for: .nan) == 2)
 }
+
+@Test func videoDetailLayoutKeepsReasonableContentWidths() {
+    #expect(VideoDetailLayout.contentWidth(for: 640) == 608)
+    #expect(VideoDetailLayout.contentWidth(for: 960) == 928)
+    #expect(VideoDetailLayout.contentWidth(for: 1280) == VideoDetailLayout.maximumContentWidth)
+}
+
+@Test func videoDetailLayoutClampsUnboundedMeasuredWidths() {
+    let absurdWidth = CGFloat(2_569_126_465)
+
+    #expect(VideoDetailLayout.contentWidth(for: absurdWidth) == VideoDetailLayout.maximumContentWidth)
+    #expect(VideoDetailLayout.cvColumnCount(for: absurdWidth) == VideoDetailLayout.maximumCVColumns)
+}
+
+@Test func videoDetailLayoutFallsBackForInvalidWidths() {
+    #expect(VideoDetailLayout.contentWidth(for: 0) == VideoDetailLayout.preferredContentWidth)
+    #expect(VideoDetailLayout.contentWidth(for: .nan) == VideoDetailLayout.preferredContentWidth)
+    #expect(VideoDetailLayout.cvColumnCount(for: 480) == 1)
+    #expect(VideoDetailLayout.cvColumnCount(for: 720) == 2)
+    #expect(VideoDetailLayout.cvColumnCount(for: 960) == 3)
+}
