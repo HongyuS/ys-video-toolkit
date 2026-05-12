@@ -40,14 +40,15 @@ echo "════════════════════════�
 
 # ── 构建 ──────────────────────────────────────────────────────────────────────
 cd "$REPO_ROOT"
+# 保持与 Xcode GUI 一致的 build settings；否则在 CLI / IDE 间切换时，
+# 自定义脚本阶段（尤其 scraper 预构建）会因为签名设置指纹不同而被重新执行。
 xcodebuild \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -configuration "$BUILD_CONFIG" \
     -destination 'platform=macOS' \
     build \
-    CODE_SIGN_IDENTITY="-" \
-    CODE_SIGNING_REQUIRED=NO
+    CODE_SIGN_IDENTITY="-"
 
 APP_BUNDLE="$(app_bundle_path_for_config "$SCRIPT_DIR" "$BUILD_CONFIG")"
 

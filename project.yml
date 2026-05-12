@@ -73,6 +73,7 @@ targets:
           - $(SRCROOT)/ys-video-scraper/cli.py
           - $(SRCROOT)/ys-video-scraper/scraper.py
           - $(SRCROOT)/ys-video-scraper/cover_enrichment.py
+          - $(SRCROOT)/ys-video-scraper/official_cover.py
           - $(SRCROOT)/ys-video-scraper/storage.py
           - $(SRCROOT)/ys-video-scraper/models.py
           - $(SRCROOT)/ys-video-scraper/pyproject.toml
