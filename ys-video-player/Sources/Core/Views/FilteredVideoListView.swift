@@ -40,20 +40,15 @@ struct VideoListRow: View {
     @State private var isHovering = false
     @State private var coverImage: NSImage?
 
-    private var aspectRatio: CGFloat {
-        guard let img = coverImage, img.size.height > 0 else { return 16.0 / 9.0 }
-        return max(img.size.width / img.size.height, 1.0)
-    }
-
     private var thumbnailHeight: CGFloat {
-        thumbnailSize / aspectRatio
+        thumbnailSize * 9.0 / 16.0
     }
 
     var body: some View {
         HStack(spacing: 16) {
             // 封面图片
             Color.clear
-                .frame(width: thumbnailSize, height: max(thumbnailHeight, 135))
+                .frame(width: thumbnailSize, height: thumbnailHeight)
                 .overlay {
                     if let image = coverImage {
                         Image(nsImage: image)
