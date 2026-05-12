@@ -171,6 +171,61 @@ func imageCacheClearSucceeds() async throws {
     #expect(parsed.cvEntries.isEmpty)
 }
 
+@Test func articleDescriptionParsesImplicitCVBlockAfterIntroSentence() {
+    let raw = """
+        行囊轻启，新朋旧友的絮语随流光溢出——他们珍藏的回忆，他们走过的风景，他们皎洁的心愿……此刻与你一同分享。
+        感谢以下演员送来的祝福！
+        温迪——喵☆酱
+        钟离——彭博
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(
+        parsed.summaryParagraphs
+            == [
+                "行囊轻启，新朋旧友的絮语随流光溢出——他们珍藏的回忆，他们走过的风景，他们皎洁的心愿……此刻与你一同分享。",
+                "感谢以下演员送来的祝福！",
+            ])
+    #expect(parsed.cvEntries == [
+        CVEntry(character: "温迪", actor: "喵☆酱"),
+        CVEntry(character: "钟离", actor: "彭博"),
+    ])
+}
+
+@Test func articleDescriptionDoesNotTreatMVMusicCreditsAsCV() {
+    let raw = """
+        本次《原神》4.6版本「光与影的诀别」音乐MV在东京艺术剧场录制，由东京爱乐乐团、合唱团及女中音歌唱家共同演绎。
+        ——————————————————
+        音乐出品：HOYO-MiX
+        作曲：苑迪萌@HOYO-MiX
+        女中音歌唱家：朱慧玲
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(parsed.summaryParagraphs == [
+        "本次《原神》4.6版本「光与影的诀别」音乐MV在东京艺术剧场录制，由东京爱乐乐团、合唱团及女中音歌唱家共同演绎。",
+        "——————————————————",
+        "音乐出品：HOYO-MiX",
+        "作曲：苑迪萌@HOYO-MiX",
+        "女中音歌唱家：朱慧玲",
+    ])
+    #expect(parsed.cvEntries.isEmpty)
+}
+
+@Test func articleDescriptionDoesNotTreatNarrativeDoubleDashAsCV() {
+    let raw = """
+        建立美味帝国和成就伟大的魔术，有着共同的秘密——都需要一点点绝处逢生的灵感，再加入一点点峰回路转的奇妙！
+        快看，一场精彩演出即将开始。
+        """
+
+    let parsed = ArticleDescriptionParser.parse(raw)
+    #expect(parsed.summaryParagraphs == [
+        "建立美味帝国和成就伟大的魔术，有着共同的秘密——都需要一点点绝处逢生的灵感，再加入一点点峰回路转的奇妙！",
+        "快看，一场精彩演出即将开始。",
+    ])
+    #expect(parsed.cvEntries.isEmpty)
+}
+
 @Test func waterfallGridLayoutKeepsNormalWindowColumnCounts() {
     #expect(WaterfallGridLayout.columnCount(for: 640) == 2)
     #expect(WaterfallGridLayout.columnCount(for: 1200) == 3)
@@ -210,4 +265,31 @@ func imageCacheClearSucceeds() async throws {
     #expect(VideoDetailLayout.cvColumnCount(for: 480) == 1)
     #expect(VideoDetailLayout.cvColumnCount(for: 720) == 2)
     #expect(VideoDetailLayout.cvColumnCount(for: 960) == 3)
+}
+
+@Test func videoDetailLayoutUsesResolvedVideoAspectRatioForMediaHeight() {
+    let contentWidth = CGFloat(840)
+    let standardHeight = VideoDetailLayout.videoHeight(
+        for: contentWidth,
+        aspectRatio: VideoDetailLayout.defaultVideoAspectRatio
+    )
+    let ultrawideHeight = VideoDetailLayout.videoHeight(for: contentWidth, aspectRatio: 21.0 / 9.0)
+    let standardFourByThreeHeight = VideoDetailLayout.videoHeight(
+        for: contentWidth,
+        aspectRatio: 4.0 / 3.0
+    )
+
+    #expect(abs(ultrawideHeight - 360) < 0.001)
+    #expect(abs(standardFourByThreeHeight - 630) < 0.001)
+    #expect(ultrawideHeight < standardHeight)
+}
+
+@Test func videoDetailLayoutFallsBackForInvalidVideoAspectRatio() {
+    let expectedHeight = 840 / VideoDetailLayout.defaultVideoAspectRatio
+
+    #expect(VideoDetailLayout.sanitizedVideoAspectRatio(nil) == VideoDetailLayout.defaultVideoAspectRatio)
+    #expect(VideoDetailLayout.sanitizedVideoAspectRatio(0) == VideoDetailLayout.defaultVideoAspectRatio)
+    #expect(VideoDetailLayout.sanitizedVideoAspectRatio(.nan) == VideoDetailLayout.defaultVideoAspectRatio)
+    #expect(abs(VideoDetailLayout.videoHeight(for: 840, aspectRatio: nil) - expectedHeight) < 0.001)
+    #expect(abs(VideoDetailLayout.videoHeight(for: 840, aspectRatio: .nan) - expectedHeight) < 0.001)
 }

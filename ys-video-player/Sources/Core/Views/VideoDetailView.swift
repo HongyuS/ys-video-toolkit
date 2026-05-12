@@ -8,14 +8,15 @@ import SwiftUI
 private let logger = Logger(subsystem: "io.teyvat.ys-video-player", category: "VideoDetail")
 
 enum VideoDetailLayout {
+    static let defaultVideoAspectRatio: CGFloat = 16.0 / 9.0
     static let minimumContentWidth: CGFloat = 480
     static let preferredContentWidth: CGFloat = 840
     static let maximumContentWidth: CGFloat = 960
     static let outerPadding: CGFloat = 16
     static let infoSectionPadding: CGFloat = 18
-    static let cvCardMinimumWidth: CGFloat = 120
+    static let cvCardMinimumWidth: CGFloat = 228
     static let cvGridSpacing: CGFloat = 12
-    static let maximumCVColumns = 6
+    static let maximumCVColumns = 3
     
     static func contentWidth(for availableWidth: CGFloat) -> CGFloat {
         guard availableWidth.isFinite, availableWidth > 0 else {
@@ -24,6 +25,34 @@ enum VideoDetailLayout {
         
         let paddedWidth = availableWidth - outerPadding * 2
         return min(max(paddedWidth, minimumContentWidth), maximumContentWidth)
+    }
+    
+    static func sanitizedVideoAspectRatio(_ aspectRatio: CGFloat?) -> CGFloat {
+        guard let aspectRatio, aspectRatio.isFinite, aspectRatio > 0 else {
+            return defaultVideoAspectRatio
+        }
+        
+        return aspectRatio
+    }
+    
+    static func videoHeight(for contentWidth: CGFloat, aspectRatio: CGFloat?) -> CGFloat {
+        let resolvedContentWidth = if contentWidth.isFinite, contentWidth > 0 {
+            contentWidth
+        } else {
+            preferredContentWidth
+        }
+        
+        return resolvedContentWidth / sanitizedVideoAspectRatio(aspectRatio)
+    }
+    
+    static func aspectRatio(for size: CGSize) -> CGFloat? {
+        let width = abs(size.width)
+        let height = abs(size.height)
+        guard width.isFinite, height.isFinite, width > 0, height > 0 else {
+            return nil
+        }
+        
+        return width / height
     }
     
     static func gridAvailableWidth(for contentWidth: CGFloat) -> CGFloat {
@@ -99,6 +128,7 @@ private final class VideoPlaybackController: ObservableObject {
     @Published var isDisplayingPlayer = false
     @Published var isBuffering = false
     @Published var showSlowLoadingHint = false
+    @Published private(set) var videoAspectRatio = VideoDetailLayout.defaultVideoAspectRatio
     
     private var itemObservations: [NSKeyValueObservation] = []
     private var playerObservations: [NSKeyValueObservation] = []
@@ -124,6 +154,22 @@ private final class VideoPlaybackController: ObservableObject {
         cleanupPlayer(resetRetryCount: true)
         phase = .idle
         startPlayback(for: article)
+    }
+    
+    func preloadVideoAspectRatio(for article: Article) async {
+        guard let url = URL(string: article.videoUrl), !article.videoUrl.isEmpty else {
+            videoAspectRatio = VideoDetailLayout.defaultVideoAspectRatio
+            return
+        }
+        
+        do {
+            guard let aspectRatio = try await Self.loadVideoAspectRatio(from: url) else { return }
+            applyVideoAspectRatio(aspectRatio)
+        } catch is CancellationError {
+            return
+        } catch {
+            logger.warning("解析视频宽高比失败: \(error.localizedDescription, privacy: .public)")
+        }
     }
     
     func stopPlayback() {
@@ -163,6 +209,11 @@ private final class VideoPlaybackController: ObservableObject {
             item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
                 Task { @MainActor [weak self] in
                     self?.handleItemStatus(item.status, item: item, autoRetry: autoRetry)
+                }
+            },
+            item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
+                Task { @MainActor [weak self] in
+                    self?.handlePresentationSize(item.presentationSize)
                 }
             },
             item.observe(\.isPlaybackBufferEmpty, options: [.new]) { [weak self] item, _ in
@@ -276,6 +327,11 @@ private final class VideoPlaybackController: ObservableObject {
         }
     }
     
+    private func handlePresentationSize(_ size: CGSize) {
+        guard let aspectRatio = VideoDetailLayout.aspectRatio(for: size) else { return }
+        applyVideoAspectRatio(aspectRatio)
+    }
+    
     private func scheduleSlowLoadingHint(url: URL, autoRetry: Bool) {
         timeoutTask?.cancel()
         timeoutTask = Task { [weak self] in
@@ -309,6 +365,24 @@ private final class VideoPlaybackController: ObservableObject {
         isBuffering = false
         showSlowLoadingHint = false
         shouldResumeAfterBuffering = false
+    }
+    
+    private func applyVideoAspectRatio(_ aspectRatio: CGFloat) {
+        let sanitizedAspectRatio = VideoDetailLayout.sanitizedVideoAspectRatio(aspectRatio)
+        guard abs(videoAspectRatio - sanitizedAspectRatio) > 0.0001 else { return }
+        videoAspectRatio = sanitizedAspectRatio
+    }
+    
+    nonisolated private static func loadVideoAspectRatio(from url: URL) async throws -> CGFloat? {
+        let asset = AVURLAsset(url: url)
+        guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
+            return nil
+        }
+        
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        let preferredTransform = try await videoTrack.load(.preferredTransform)
+        let displaySize = naturalSize.applying(preferredTransform)
+        return VideoDetailLayout.aspectRatio(for: displaySize)
     }
     
     private func cleanupPlayer(resetRetryCount: Bool) {
@@ -349,40 +423,46 @@ public struct VideoDetailView: View {
         GeometryReader { geometry in
             let contentWidth = VideoDetailLayout.contentWidth(for: geometry.size.width)
             let cvColumns = VideoDetailLayout.cvColumns(for: contentWidth)
+            let videoHeight = VideoDetailLayout.videoHeight(
+                for: contentWidth,
+                aspectRatio: playbackController.videoAspectRatio
+            )
             
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(Color.black.opacity(0.92))
-                        
-                        CachedAsyncImage(
-                            url: article.videoCover,
-                            preferredName: article.title,
-                            publishedAt: article.publishTime,
-                            maxPixelSize: 1600
-                        )
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.black.opacity(0.92))
                         .overlay {
-                            LinearGradient(
-                                colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
-                                startPoint: .top,
-                                endPoint: .bottom
+                            CachedAsyncImage(
+                                url: article.videoCover,
+                                preferredName: article.title,
+                                publishedAt: article.publishTime,
+                                maxPixelSize: 1600
                             )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .overlay {
+                                LinearGradient(
+                                    colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
                         }
+                        .overlay {
+                            if playbackController.isDisplayingPlayer,
+                               let player = playbackController.player
+                            {
+                                AVPlayerViewRepresentable(player: player)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                        }
+                        .overlay {
+                            overlayView
+                                .padding(24)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: videoHeight)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        
-                        if playbackController.isDisplayingPlayer,
-                           let player = playbackController.player
-                        {
-                            AVPlayerViewRepresentable(player: player)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        
-                        overlayView
-                            .padding(24)
-                    }
-                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
                     
                     Label(formatDate(article.publishTime), systemImage: "calendar")
                         .font(.subheadline)
@@ -450,6 +530,9 @@ public struct VideoDetailView: View {
                     Label("在浏览器中打开", systemImage: "safari")
                 }
             }
+        }
+        .task(id: article.videoUrl) {
+            await playbackController.preloadVideoAspectRatio(for: article)
         }
         .onDisappear {
             playbackController.stopPlayback()

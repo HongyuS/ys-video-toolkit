@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 from models import VideoArticle
 from official_cover import resolve_official_cover
@@ -133,12 +133,40 @@ def _collect_extra_videos(video_tags: list[Tag]) -> list[dict[str, str | None]]:
     return extra_videos
 
 
+def _extract_paragraph_text(paragraph: Tag) -> str:
+    """提取单段正文文本，仅保留 <br> 对应的换行。"""
+    fragments: list[str] = []
+    for node in paragraph.descendants:
+        if isinstance(node, Tag):
+            if node.name == "br":
+                fragments.append("\n")
+            continue
+
+        if not isinstance(node, NavigableString):
+            continue
+
+        text = str(node).replace("\xa0", " ")
+        if fragments and fragments[-1].endswith("\n"):
+            text = text.lstrip()
+
+        if not text:
+            continue
+
+        if text.isspace():
+            continue
+
+        fragments.append(text)
+
+    lines = [line.strip() for line in "".join(fragments).splitlines()]
+    return "\n".join(lines).strip()
+
+
 def _extract_description(soup: BeautifulSoup) -> str:
     """移除视频节点后提取正文描述。"""
     for video in soup.find_all("video"):
         video.decompose()
 
-    paragraphs = [p.get_text(strip=True) for p in soup.find_all("p") if p.get_text(strip=True)]
+    paragraphs = [text for p in soup.find_all("p") if (text := _extract_paragraph_text(p))]
     try:
         cut = next(i for i, text in enumerate(paragraphs) if text.startswith("关于《原神》"))
         paragraphs = paragraphs[:cut]
