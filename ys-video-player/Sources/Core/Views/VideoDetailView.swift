@@ -13,6 +13,11 @@ enum VideoDetailLayout {
     static let preferredContentWidth: CGFloat = 840
     static let maximumContentWidth: CGFloat = 960
     static let outerPadding: CGFloat = 16
+    static let videoCornerRadius: CGFloat = 12
+    static let minimumVideoAspectRatio: CGFloat = 9.0 / 16.0
+    static let maximumVideoAspectRatio: CGFloat = 16.0 / 9.0
+    static let maximumVideoHeight: CGFloat = 760
+    static let maximumVideoHeightFraction: CGFloat = 0.9
     static let infoSectionPadding: CGFloat = 18
     static let cvCardMinimumWidth: CGFloat = 228
     static let cvGridSpacing: CGFloat = 12
@@ -35,6 +40,13 @@ enum VideoDetailLayout {
         return aspectRatio
     }
     
+    static func displayedVideoAspectRatio(_ aspectRatio: CGFloat?) -> CGFloat {
+        min(
+            maximumVideoAspectRatio,
+            max(minimumVideoAspectRatio, sanitizedVideoAspectRatio(aspectRatio))
+        )
+    }
+    
     static func videoHeight(for contentWidth: CGFloat, aspectRatio: CGFloat?) -> CGFloat {
         let resolvedContentWidth = if contentWidth.isFinite, contentWidth > 0 {
             contentWidth
@@ -42,7 +54,34 @@ enum VideoDetailLayout {
             preferredContentWidth
         }
         
-        return resolvedContentWidth / sanitizedVideoAspectRatio(aspectRatio)
+        return resolvedContentWidth / displayedVideoAspectRatio(aspectRatio)
+    }
+    
+    static func videoFrame(
+        for contentWidth: CGFloat,
+        availableHeight: CGFloat,
+        aspectRatio: CGFloat?
+    ) -> CGSize {
+        let resolvedContentWidth = if contentWidth.isFinite, contentWidth > 0 {
+            contentWidth
+        } else {
+            preferredContentWidth
+        }
+        
+        let resolvedAspectRatio = displayedVideoAspectRatio(aspectRatio)
+        let naturalHeight = videoHeight(for: resolvedContentWidth, aspectRatio: aspectRatio)
+        let resolvedHeight = min(naturalHeight, videoHeightCap(for: availableHeight))
+        let resolvedWidth = min(resolvedContentWidth, resolvedHeight * resolvedAspectRatio)
+        
+        return CGSize(width: resolvedWidth, height: resolvedHeight)
+    }
+    
+    static func videoHeightCap(for availableHeight: CGFloat) -> CGFloat {
+        guard availableHeight.isFinite, availableHeight > 0 else {
+            return maximumVideoHeight
+        }
+        
+        return min(maximumVideoHeight, availableHeight * maximumVideoHeightFraction)
     }
     
     static func aspectRatio(for size: CGSize) -> CGFloat? {
@@ -92,16 +131,20 @@ private struct AVPlayerViewRepresentable: NSViewRepresentable {
     
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
+        configure(view, context: context)
+        return view
+    }
+    
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        configure(nsView, context: context)
+    }
+    
+    private func configure(_ view: AVPlayerView, context: Context) {
         view.player = player
         view.controlsStyle = .floating
         view.videoGravity = .resizeAspect
         view.showsFullScreenToggleButton = true
         view.delegate = context.coordinator
-        return view
-    }
-    
-    func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        nsView.player = player
     }
     
     final class Coordinator: NSObject, AVPlayerViewDelegate {
@@ -128,7 +171,7 @@ private final class VideoPlaybackController: ObservableObject {
     @Published var isDisplayingPlayer = false
     @Published var isBuffering = false
     @Published var showSlowLoadingHint = false
-    @Published private(set) var videoAspectRatio = VideoDetailLayout.defaultVideoAspectRatio
+    @Published private(set) var videoAspectRatio: CGFloat?
     
     private var itemObservations: [NSKeyValueObservation] = []
     private var playerObservations: [NSKeyValueObservation] = []
@@ -157,8 +200,9 @@ private final class VideoPlaybackController: ObservableObject {
     }
     
     func preloadVideoAspectRatio(for article: Article) async {
+        videoAspectRatio = nil
+        
         guard let url = URL(string: article.videoUrl), !article.videoUrl.isEmpty else {
-            videoAspectRatio = VideoDetailLayout.defaultVideoAspectRatio
             return
         }
         
@@ -369,7 +413,11 @@ private final class VideoPlaybackController: ObservableObject {
     
     private func applyVideoAspectRatio(_ aspectRatio: CGFloat) {
         let sanitizedAspectRatio = VideoDetailLayout.sanitizedVideoAspectRatio(aspectRatio)
-        guard abs(videoAspectRatio - sanitizedAspectRatio) > 0.0001 else { return }
+        if let currentAspectRatio = videoAspectRatio,
+           abs(currentAspectRatio - sanitizedAspectRatio) <= 0.0001
+        {
+            return
+        }
         videoAspectRatio = sanitizedAspectRatio
     }
     
@@ -412,6 +460,7 @@ public struct VideoDetailView: View {
     let article: Article
     
     @StateObject private var playbackController = VideoPlaybackController()
+    @State private var coverAspectRatio: CGFloat?
     
     public init(article: Article) {
         self.article = article
@@ -423,46 +472,52 @@ public struct VideoDetailView: View {
         GeometryReader { geometry in
             let contentWidth = VideoDetailLayout.contentWidth(for: geometry.size.width)
             let cvColumns = VideoDetailLayout.cvColumns(for: contentWidth)
-            let videoHeight = VideoDetailLayout.videoHeight(
+            let layoutAspectRatio = playbackController.videoAspectRatio ?? coverAspectRatio
+            let videoFrame = VideoDetailLayout.videoFrame(
                 for: contentWidth,
-                aspectRatio: playbackController.videoAspectRatio
+                availableHeight: geometry.size.height,
+                aspectRatio: layoutAspectRatio
+            )
+            let videoShape = RoundedRectangle(
+                cornerRadius: VideoDetailLayout.videoCornerRadius,
+                style: .continuous
             )
             
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.black.opacity(0.92))
+                    ZStack {
+                        Color.black.opacity(0.92)
+                        
+                        CachedAsyncImage(
+                            url: article.videoCover,
+                            preferredName: article.title,
+                            publishedAt: article.publishTime,
+                            maxPixelSize: 1600,
+                            contentMode: .fit
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay {
-                            CachedAsyncImage(
-                                url: article.videoCover,
-                                preferredName: article.title,
-                                publishedAt: article.publishTime,
-                                maxPixelSize: 1600
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .overlay {
-                                LinearGradient(
-                                    colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            }
                         }
-                        .overlay {
-                            if playbackController.isDisplayingPlayer,
-                               let player = playbackController.player
-                            {
-                                AVPlayerViewRepresentable(player: player)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            }
+                        
+                        if playbackController.isDisplayingPlayer,
+                           let player = playbackController.player
+                        {
+                            AVPlayerViewRepresentable(player: player)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .overlay {
-                            overlayView
-                                .padding(24)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: videoHeight)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        
+                        overlayView
+                            .padding(24)
+                    }
+                    .frame(width: videoFrame.width, height: videoFrame.height)
+                    .compositingGroup()
+                    .clipShape(videoShape)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     
                     Label(formatDate(article.publishTime), systemImage: "calendar")
                         .font(.subheadline)
@@ -503,7 +558,7 @@ public struct VideoDetailView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(14)
                                     .background(
-                                        RoundedRectangle(cornerRadius: 12)
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .fill(Color.secondary.opacity(0.08))
                                     )
                                 }
@@ -534,8 +589,32 @@ public struct VideoDetailView: View {
         .task(id: article.videoUrl) {
             await playbackController.preloadVideoAspectRatio(for: article)
         }
+        .task(id: article.videoCover) {
+            await preloadCoverAspectRatio()
+        }
         .onDisappear {
             playbackController.stopPlayback()
+        }
+    }
+    
+    private func preloadCoverAspectRatio() async {
+        guard let urlString = article.videoCover, !urlString.isEmpty else {
+            await MainActor.run {
+                coverAspectRatio = nil
+            }
+            return
+        }
+        
+        let image = await ImageCacheService.shared.image(
+            for: urlString,
+            preferredName: article.title,
+            publishedAt: article.publishTime,
+            maxPixelSize: 1200
+        )
+        let aspectRatio = image.flatMap { VideoDetailLayout.aspectRatio(for: $0.size) }
+        
+        await MainActor.run {
+            coverAspectRatio = aspectRatio
         }
     }
     
@@ -614,7 +693,7 @@ public struct VideoDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .background(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.secondary.opacity(0.08))
         )
     }
