@@ -113,9 +113,10 @@ targets:
         PRODUCT_NAME: 天空岛档案
         EXECUTABLE_NAME: YSVideoPlayer
         INFOPLIST_FILE: ys-video-player/Resources/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: 天空岛档案
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "1.0.0"
-        LSApplicationCategoryType: public.app-category.entertainment
         COPYRIGHT: "© 2026 Pitkamoonen"
         ENABLE_PREVIEWS: YES
         CODE_SIGN_IDENTITY: "-"
@@ -130,6 +131,16 @@ targets:
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/../Frameworks"
+      configs:
+        Debug:
+          ENABLE_HARDENED_RUNTIME: NO
+          OTHER_CODE_SIGN_FLAGS:
+            - "$(inherited)"
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
+          OTHER_CODE_SIGN_FLAGS:
+            - "$(inherited)"
+            - "--options=runtime"
     postBuildScripts:
       - name: "Embed Scraper Binary"
         inputFiles:
@@ -151,6 +162,36 @@ targets:
           mkdir -p "$(dirname "$SCRAPER_DST")"
           cp "$SCRAPER_SRC" "$SCRAPER_DST"
           chmod +x "$SCRAPER_DST"
+
+          if [ "${CODE_SIGNING_ALLOWED:-NO}" = "YES" ]; then
+            SCRAPER_SIGNING_IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:-${CODE_SIGN_IDENTITY:-}}"
+
+            if [ -n "$SCRAPER_SIGNING_IDENTITY" ]; then
+              SCRAPER_SIGN_ARGS=(
+                --force
+                --sign "$SCRAPER_SIGNING_IDENTITY"
+              )
+
+              if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = "YES" ]; then
+                SCRAPER_SIGN_ARGS+=(--options runtime)
+                echo "为嵌入的 scraper 应用 Hardened Runtime 签名..."
+              else
+                echo "为嵌入的 scraper 应用常规签名..."
+              fi
+
+              if [ "$SCRAPER_SIGNING_IDENTITY" != "-" ]; then
+                SCRAPER_SIGN_ARGS+=(--timestamp)
+              fi
+
+              codesign "${SCRAPER_SIGN_ARGS[@]}" "$SCRAPER_DST"
+              codesign --verify --verbose=2 "$SCRAPER_DST"
+            else
+              echo "未检测到可用签名身份，跳过 scraper 单独签名。"
+            fi
+          else
+            echo "当前构建未启用代码签名，跳过 scraper 单独签名。"
+          fi
+
           echo "Scraper 已嵌入: $SCRAPER_DST"
         shell: /bin/bash
 
