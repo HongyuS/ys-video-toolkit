@@ -2,7 +2,7 @@ import Foundation
 
 /// 视频分类枚举，基于标题关键词匹配
 enum VideoCategory: String, CaseIterable, Identifiable {
-    case cutscene = "过场动画"
+    case cutscene = "剧情动画"
     case character = "角色视频"
     case versionPreview = "版本预告"
     case behindTheScenes = "制作幕后"
@@ -69,9 +69,9 @@ enum VideoCategory: String, CaseIterable, Identifiable {
         return !excludeKeywords.contains { title.contains($0) }
     }
     
-    /// 特殊PV：提瓦特篇、前瞻PV、幕间PV、序曲PV、引燃PV、空月之歌PV、印象PV 等非常规PV
+    /// 特殊PV：提瓦特篇、前瞻PV、幕间PV、印象PV 等非常规PV
     private func isSpecialPV(title: String) -> Bool {
-        let specialPrefixes = ["提瓦特篇", "前瞻PV", "幕间PV", "序曲PV", "引燃PV", "空月之歌PV", "印象PV"]
+        let specialPrefixes = ["提瓦特篇", "前瞻PV", "幕间PV", "序曲PV", "引燃PV", "空月之歌PV", "超越PV", "印象PV"]
         return specialPrefixes.contains { title.contains($0) }
     }
 }

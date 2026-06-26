@@ -5,7 +5,7 @@ import SwiftUI
 enum AppTab: String, CaseIterable {
     case timeline = "时间线"
     case allVideos = "全部视频"
-    case cutscene = "过场动画"
+    case cutscene = "剧情动画"
     case character = "角色视频"
     case versionPreview = "版本预告"
     case behindTheScenes = "制作幕后"
@@ -133,39 +133,34 @@ public struct ContentView: View {
     @ViewBuilder
     private var tabContent: some View {
         TabView(selection: $selectedTab) {
-            Tab("时间线", systemImage: AppTab.timeline.systemImage, value: AppTab.timeline) {
+            Tab(AppTab.timeline.rawValue, systemImage: AppTab.timeline.systemImage, value: AppTab.timeline) {
                 TimelineView(
                     groupedArticles: store.groupedArticles,
                     openArticle: openArticle
                 )
             }
             
-            Tab("全部视频", systemImage: AppTab.allVideos.systemImage, value: AppTab.allVideos) {
+            Tab(AppTab.allVideos.rawValue, systemImage: AppTab.allVideos.systemImage, value: AppTab.allVideos) {
                 allVideosView
             }
             
-            Tab("过场动画", systemImage: AppTab.cutscene.systemImage, value: AppTab.cutscene) {
+            Tab(AppTab.cutscene.rawValue, systemImage: AppTab.cutscene.systemImage, value: AppTab.cutscene) {
                 FilteredVideoListView(articles: store.filteredArticles(for: .cutscene))
             }
             
-            Tab("角色视频", systemImage: AppTab.character.systemImage, value: AppTab.character) {
+            Tab(AppTab.character.rawValue, systemImage: AppTab.character.systemImage, value: AppTab.character) {
                 FilteredVideoListView(articles: store.filteredArticles(for: .character))
             }
             
-            Tab(
-                "版本预告", systemImage: AppTab.versionPreview.systemImage, value: AppTab.versionPreview
-            ) {
+            Tab(AppTab.versionPreview.rawValue, systemImage: AppTab.versionPreview.systemImage, value: AppTab.versionPreview) {
                 FilteredVideoListView(articles: store.filteredArticles(for: .versionPreview))
             }
             
-            Tab(
-                "制作幕后", systemImage: AppTab.behindTheScenes.systemImage,
-                value: AppTab.behindTheScenes
-            ) {
+            Tab(AppTab.behindTheScenes.rawValue, systemImage: AppTab.behindTheScenes.systemImage, value: AppTab.behindTheScenes) {
                 FilteredVideoListView(articles: store.filteredArticles(for: .behindTheScenes))
             }
             
-            Tab("音乐视频", systemImage: AppTab.music.systemImage, value: AppTab.music) {
+            Tab(AppTab.music.rawValue, systemImage: AppTab.music.systemImage, value: AppTab.music) {
                 FilteredVideoListView(articles: store.filteredArticles(for: .music))
             }
         }
