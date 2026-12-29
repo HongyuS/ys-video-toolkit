@@ -293,3 +293,135 @@ func imageCacheClearSucceeds() async throws {
     #expect(abs(VideoDetailLayout.videoHeight(for: 840, aspectRatio: nil) - expectedHeight) < 0.001)
     #expect(abs(VideoDetailLayout.videoHeight(for: 840, aspectRatio: .nan) - expectedHeight) < 0.001)
 }
+
+// MARK: - Timeline magnification
+
+@Test func timelineMagnificationIsNeutralWithoutPointerOrWhenDisabled() {
+    let enabled = TimelineMagnification(isEnabled: true)
+    #expect(enabled.scale(nodeCenterY: 100, pointer: nil) == 1)
+
+    let disabled = TimelineMagnification(isEnabled: false)
+    #expect(disabled.scale(nodeCenterY: 100, pointer: CGPoint(x: 50, y: 100)) == 1)
+    #expect(disabled.fontScale == 1)
+    #expect(disabled.opacity(scale: 1, isCurrent: false) == 1)
+}
+
+@Test func timelineMagnificationPeaksAtNodeInsidePanel() {
+    let m = TimelineMagnification(isEnabled: true)
+    let peak = m.scale(nodeCenterY: 200, pointer: CGPoint(x: m.panelTrailingX - 20, y: 200))
+    #expect(abs(peak - (1 + m.maxExtraScale)) < 0.0001)
+    #expect(m.opacity(scale: peak, isCurrent: false) == 1)
+}
+
+@Test func timelineMagnificationRampsUpWhileApproachingFromTheRight() {
+    let m = TimelineMagnification(isEnabled: true)
+    let y: CGFloat = 300
+    let farOutside = m.scale(nodeCenterY: y, pointer: CGPoint(x: m.panelTrailingX + m.approachDistance + 1, y: y))
+    let far = m.scale(nodeCenterY: y, pointer: CGPoint(x: m.panelTrailingX + 120, y: y))
+    let near = m.scale(nodeCenterY: y, pointer: CGPoint(x: m.panelTrailingX + 40, y: y))
+    let atEdge = m.scale(nodeCenterY: y, pointer: CGPoint(x: m.panelTrailingX, y: y))
+
+    #expect(farOutside == 1)
+    #expect(1 < far)
+    #expect(far < near)
+    #expect(near < atEdge)
+    #expect(abs(atEdge - (1 + m.maxExtraScale)) < 0.0001)
+}
+
+@Test func timelineMagnificationFallsOffVerticallyAndKeepsCurrentOpaque() {
+    let m = TimelineMagnification(isEnabled: true)
+    let pointer = CGPoint(x: 40, y: 100)
+    let near = m.scale(nodeCenterY: 110, pointer: pointer)
+    let far = m.scale(nodeCenterY: 400, pointer: pointer)
+
+    #expect(near > far)
+    #expect(far < 1.001)
+    #expect(abs(m.opacity(scale: 1, isCurrent: false) - m.restOpacity) < 0.0001)
+    #expect(m.opacity(scale: 1, isCurrent: true) == 1)
+}
+
+// MARK: - Timeline entries
+
+@Test func timelineEntriesInsertYearHeadersAndMarkLineEnds() {
+    let entries = TimelineEntry.make(from: [
+        (key: "2027-01", count: 3),
+        (key: "2026-12", count: 8),
+        (key: "2026-09", count: 10),
+    ])
+
+    #expect(entries.count == 5)
+
+    guard case .year("2027", continuesLine: false) = entries[0].kind else {
+        Issue.record("expected leading 2027 header without line, got \(entries[0].kind)")
+        return
+    }
+    guard case .month(let first) = entries[1].kind,
+          case .year("2026", continuesLine: true) = entries[2].kind,
+          case .month(let middle) = entries[3].kind,
+          case .month(let last) = entries[4].kind
+    else {
+        Issue.record("unexpected entry layout: \(entries.map(\.kind))")
+        return
+    }
+
+    #expect(first.isFirst && !first.isLast)
+    #expect(!middle.isFirst && !middle.isLast)
+    #expect(!last.isFirst && last.isLast)
+    #expect(last.monthText == "9月")
+    #expect(last.accessibilityName == "2026年9月")
+    #expect(entries[4].id == TimelineEntry.monthID("2026-09"))
+    #expect(Set(entries.map(\.id)).count == entries.count)
+}
+
+@Test func timelineEntriesHandleEmptyInput() {
+    #expect(TimelineEntry.make(from: []).isEmpty)
+}
+
+// MARK: - Timeline current section
+
+private func row(_ section: String, header: Bool = false, _ minY: CGFloat) -> SectionOffsetTracker.Row {
+    SectionOffsetTracker.Row(section: section, isHeader: header, minY: minY)
+}
+
+@Test func currentSectionFollowsRowAboveReadingLine() {
+    let keys = ["2026-12", "2026-11", "2026-10"]
+    // 11 月的标题刚从底部露出（在阅读线下方），阅读线仍落在 12 月的视频上
+    #expect(SectionOffsetTracker.activeKey(
+        orderedKeys: keys,
+        rows: [row("2026-12", 60), row("2026-12", 330), row("2026-11", header: true, 650)],
+        readingLine: 250
+    ) == "2026-12")
+    // 11 月标题越过阅读线后才切换
+    #expect(SectionOffsetTracker.activeKey(
+        orderedKeys: keys,
+        rows: [row("2026-12", -40), row("2026-11", header: true, 240), row("2026-11", 300)],
+        readingLine: 250
+    ) == "2026-11")
+}
+
+@Test func currentSectionWhenAllKnownRowsAreBelowReadingLine() {
+    let keys = ["2026-12", "2026-11", "2026-10"]
+    // 最上面是 11 月的标题 → 阅读线处属于 12 月
+    #expect(SectionOffsetTracker.activeKey(
+        orderedKeys: keys,
+        rows: [row("2026-11", header: true, 400), row("2026-11", 460)],
+        readingLine: 250
+    ) == "2026-12")
+    // 最上面是 11 月的视频行 → 阅读线仍在 11 月内
+    #expect(SectionOffsetTracker.activeKey(
+        orderedKeys: keys,
+        rows: [row("2026-11", 400)],
+        readingLine: 250
+    ) == "2026-11")
+    #expect(SectionOffsetTracker.activeKey(orderedKeys: keys, rows: [], readingLine: 250) == nil)
+}
+
+@Test func currentSectionIsLastMonthWhenScrolledToBottom() {
+    let tracker = SectionOffsetTracker()
+    tracker.rows = ["a": row("2026-02", 100), "h": row("2026-01", header: true, 500)]
+    tracker.viewport = .init(visibleTop: 52, visibleHeight: 700, isAtBottom: true)
+    #expect(tracker.activeKey(in: ["2026-02", "2026-01"]) == "2026-01")
+
+    tracker.viewport.isAtBottom = false
+    #expect(tracker.activeKey(in: ["2026-02", "2026-01"]) == "2026-02")
+}
