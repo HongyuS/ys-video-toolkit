@@ -1,62 +1,88 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "extended-gray:0.00000,1.00000",
-      "display-p3:0.07235,0.16855,0.31582,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 0
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0.7
-      }
-    }
-  },
-  "groups" : [
+  "fill-specializations" : [
     {
-      "layers" : [
-        {
-          "glass" : false,
-          "image-name" : "Celestia_3D_hipixel_4x_high-fidelity-4x-nobg-darken.png",
-          "name" : "Celestia_3D_hipixel_4x_high-fidelity-4x-nobg-darken",
-          "position" : {
-            "scale" : 0.2,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        },
-        {
-          "glass" : false,
-          "image-name" : "Weather_icon_-_full_moon.png",
-          "name" : "Weather_icon_-_full_moon",
-          "position" : {
-            "scale" : 0.85,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+      "value" : {
+        "linear-gradient" : [
+          "srgb:0.43137,0.29020,0.23529,1.00000",
+          "srgb:0.12157,0.08235,0.07451,1.00000"
+        ],
+        "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } }
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "srgb:0.30196,0.19608,0.16078,1.00000",
+          "srgb:0.06275,0.04314,0.03922,1.00000"
+        ],
+        "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } }
       }
     }
   ],
+  "groups" : [
+    {
+      "name" : "Sparkles",
+      "lighting" : "combined",
+      "specular" : false,
+      "shadow" : { "kind" : "none", "opacity" : 0 },
+      "translucency" : { "enabled" : false, "value" : 0 },
+      "layers" : [
+        { "name" : "Sparkles", "image-name" : "sparkles.svg", "glass" : false }
+      ]
+    },
+    {
+      "name" : "Tower",
+      "lighting" : "combined",
+      "specular" : true,
+      "shadow" : { "kind" : "layer-color", "opacity" : 0.5 },
+      "translucency" : { "enabled" : false, "value" : 0 },
+      "layers" : [
+        { "name" : "CentralTower", "image-name" : "central_tower.svg", "glass" : true }
+      ]
+    },
+    {
+      "name" : "Crest",
+      "lighting" : "combined",
+      "specular" : true,
+      "shadow" : { "kind" : "layer-color", "opacity" : 0.4 },
+      "translucency" : { "enabled" : true, "value" : 0.15 },
+      "layers" : [
+        { "name" : "CelestialCrest", "image-name" : "celestial_crest.svg", "glass" : true }
+      ]
+    },
+    {
+      "name" : "Hall",
+      "lighting" : "combined",
+      "specular" : false,
+      "shadow" : { "kind" : "none", "opacity" : 0 },
+      "translucency" : { "enabled" : false, "value" : 0 },
+      "layers" : [
+        {
+          "name" : "SkylightOculus",
+          "image-name" : "skylight_oculus.svg",
+          "glass" : false,
+          "opacity-specializations" : [
+            { "value" : 1 },
+            { "appearance" : "dark", "value" : 0.85 },
+            { "appearance" : "tinted", "value" : 0.5 }
+          ]
+        },
+        {
+          "name" : "RotundaGalleries",
+          "image-name" : "rotunda_galleries.svg",
+          "glass" : false,
+          "opacity-specializations" : [
+            { "value" : 1 },
+            { "appearance" : "dark", "value" : 0.85 },
+            { "appearance" : "tinted", "value" : 0.6 }
+          ]
+        }
+      ]
+    }
+  ],
   "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
+    "circles" : [ "watchOS" ],
     "squares" : "shared"
   }
 }

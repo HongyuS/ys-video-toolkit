@@ -23,3 +23,7 @@ DerivedData/
 /build-logs/
 **/experiments/
 **/test-output/
+
+# Celestia icon generator
+/ys-video-player/scripts/icon/.venv/
+/ys-video-player/scripts/icon/__pycache__/

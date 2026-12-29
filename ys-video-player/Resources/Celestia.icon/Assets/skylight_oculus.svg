@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs><radialGradient id="bloom" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFF8E8"/><stop offset="0.7508" stop-color="#FCEFD2"/><stop offset="0.8606" stop-color="#F3D29E" stop-opacity="0.92"/><stop offset="0.8954" stop-color="#D79A68" stop-opacity="0.45"/><stop offset="0.9442" stop-color="#9A5A40" stop-opacity="0.14"/><stop offset="1" stop-color="#6A3A2C" stop-opacity="0"/></radialGradient><radialGradient id="beam" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFE7BC" stop-opacity="0.5"/><stop offset="0.45" stop-color="#F2BE84" stop-opacity="0.22"/><stop offset="1" stop-color="#C98656" stop-opacity="0"/></radialGradient></defs>
+<ellipse cx="512.0" cy="-1746.9" rx="1466.5" ry="2367.3" fill="url(#bloom)"/>
+<ellipse cx="512" cy="430" rx="340" ry="520" fill="url(#beam)"/>
+</svg>
