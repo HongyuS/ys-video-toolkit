@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<defs><radialGradient id="spill" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFF0D2" stop-opacity="0.30"/><stop offset="0.5" stop-color="#FFE2B0" stop-opacity="0.12"/><stop offset="1" stop-color="#FFD8A0" stop-opacity="0"/></radialGradient><radialGradient id="sp"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.3" stop-color="#FFF4D8" stop-opacity="0.8"/><stop offset="1" stop-color="#FFE7B0" stop-opacity="0"/></radialGradient></defs>
-<ellipse cx="512" cy="500" rx="250" ry="280" fill="url(#spill)"/>
+<defs><radialGradient id="spill" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFF0D2" stop-opacity="0.38"/><stop offset="0.5" stop-color="#FFE2B0" stop-opacity="0.15"/><stop offset="1" stop-color="#FFD8A0" stop-opacity="0"/></radialGradient><radialGradient id="sp"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.3" stop-color="#FFF4D8" stop-opacity="0.8"/><stop offset="1" stop-color="#FFE7B0" stop-opacity="0"/></radialGradient></defs>
+<ellipse cx="512" cy="450" rx="260" ry="250" fill="url(#spill)"/>
 <circle cx="268.0" cy="562.7" r="3.5" fill="url(#sp)" opacity="0.85"/>
 <circle cx="270.9" cy="575.3" r="4.5" fill="url(#sp)" opacity="0.85"/>
 <circle cx="418.9" cy="371.7" r="8" fill="url(#sp)" opacity="0.85"/>

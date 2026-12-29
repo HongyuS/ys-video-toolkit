@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fit the icon camera and the tower / oculus dimensions to the reference screenshot.
+"""Fit the icon camera and the tower dimensions to the reference screenshot.
 
 All inputs are pixel measurements read off the reference screenshot after cropping it to a
 square around the tower axis (2000x1125 screenshot, crop x = 437..1562, scaled to 1024 px).
@@ -9,7 +9,6 @@ square around the tower axis (2000x1125 screenshot, crop x = 437..1562, scaled t
   a pitch of ~41.7 deg. The tower axis is placed 10 units in front of the lens (sets scale).
 * Each tower tier: the top of its silhouette (the near point of its rim, apex_y) and its
   half width (hw) -> solve height z and radius r.
-* Oculus: far edge at y = 290 on the axis and y ~ 115 at the canvas edge -> radius and height.
 
 The resulting numbers are hard-coded in generate_icon.py; re-run this after re-measuring.
 Usage:  uv run fit_camera.py
@@ -31,7 +30,6 @@ TIERS = [
     ("gold ring", 525, 135), ("bulb bottom", 600, 125), ("balcony", 630, 155),
     ("column ring", 668, 115), ("body top", 772, 195), ("body mid", 840, 205), ("ramp", 905, 250),
 ]
-OCULUS_AXIS_Y, OCULUS_EDGE_Y = 290.0, 115.0
 
 
 def proj(p):
@@ -58,27 +56,11 @@ def solve_tier(apex_y, hw):
     return z, r
 
 
-def solve_oculus():
-    best = None
-    for ro in np.arange(15, 60, 0.5):
-        h = bisect(lambda m, ro=ro: proj([0, ro, m])[1] <= OCULUS_AXIS_Y, 0, 200)
-        a = np.linspace(0, math.pi, 2001)
-        pts = np.stack([ro * np.cos(a), ro * np.sin(a), np.full_like(a, h)], 1)
-        pts = pts[(pts - CAM) @ FWD > 0.5]
-        x, y = proj(pts)
-        err = abs(y[np.argmin(abs(x))] - OCULUS_EDGE_Y)
-        if best is None or err < best[0]:
-            best = (err, ro, h)
-    return best
-
-
 def main():
     print(f"vertical vanishing point y = {512 - FOCAL / math.tan(PITCH):.0f}")
     for name, apex_y, hw in TIERS:
         z, r = solve_tier(apex_y, hw)
         print(f"{name:12s} z={z:6.2f}  r={r:5.2f}")
-    err, ro, h = solve_oculus()
-    print(f"oculus radius={ro:.1f}  height={h:.1f}  (edge error {err:.2f} px)")
 
 
 if __name__ == "__main__":

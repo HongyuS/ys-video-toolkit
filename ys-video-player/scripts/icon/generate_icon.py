@@ -274,60 +274,75 @@ def crest():
 
 
 # ---------------------------------------------------------------- hall
-R_WALL, H_CEIL, R_OC = 44.0, 65.6, 41.5   # oculus fitted to the screenshot's sky edge
+R_WALL = 44.0        # rotunda wall radius (tower axis at the centre)
+
+
+LIGHT_Z = (41.0, 140.0)   # wall heights over which the top light fades in
+LIGHT_STEPS, LIGHT_PEAK = 160, 0.72   # many faint steps -> no visible banding
 
 
 def oculus():
+    """Light from the skylight directly above the tower (the opening itself is out of frame).
+
+    The glow is a stack of translucent regions, each bounded by a projected wall ring (the
+    same family of curves as the ledges behind), so its falloff follows the hall's
+    perspective: brightest towards the top, fading down the wall. A ring at z >= ~39 lies
+    entirely in front of the camera and projects to a closed curve around the zenith.
+    """
     doc = Doc()
-    sky = proj(circle(R_OC, H_CEIL, 360))
-    x0, y0 = sky.min(0)
-    x1, y1 = sky.max(0)
-    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
-    # oculus + bloom as ONE elliptical gradient (projected circle = exact ellipse, bbox centre =
-    # ellipse centre). The ellipse is mostly off-canvas, so the falloff is sized in pixels.
-    inner_px, bloom_px = 260.0, 330.0
-    k = 1 + bloom_px / ry
-    e = 1 / k
-    ei = (ry - inner_px) / ry * e
-    doc.defs.append('<radialGradient id="bloom" cx="0.5" cy="0.5" r="0.5">'
-                    '<stop offset="0" stop-color="#FFF8E8"/>'
-                    f'<stop offset="{ei:.4f}" stop-color="#FCEFD2"/>'
-                    f'<stop offset="{e:.4f}" stop-color="#F3D29E" stop-opacity="0.92"/>'
-                    f'<stop offset="{e + (1 - e) * 0.25:.4f}" stop-color="#D79A68" stop-opacity="0.45"/>'
-                    f'<stop offset="{e + (1 - e) * 0.6:.4f}" stop-color="#9A5A40" stop-opacity="0.14"/>'
-                    '<stop offset="1" stop-color="#6A3A2C" stop-opacity="0"/></radialGradient>')
-    doc.add(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{rx * k:.1f}" ry="{ry * k:.1f}" fill="url(#bloom)"/>')
-    # column of light falling from the oculus onto the tower (behind it)
+    z0, z1 = LIGHT_Z
+    t = np.linspace(0, 1, LIGHT_STEPS)
+    w = np.minimum(t / 0.4, 1.0) ** 2           # ease in: the lower edge of the glow has no seam
+    a = w * -math.log(1 - LIGHT_PEAK) / w.sum()  # stacked opacity reaches LIGHT_PEAK at the top
+    for ti, ai in zip(t, a, strict=True):
+        if ai < 1e-4:
+            continue
+        z = z0 + (z1 - z0) * ti
+        doc.path(d_poly(proj(circle(R_WALL, z, 120))), "#F7D7A6", f' fill-opacity="{ai:.4f}"')
+    # shaft falling straight down onto the crest and the top of the tower (behind them)
     doc.defs.append('<radialGradient id="beam" cx="0.5" cy="0.5" r="0.5">'
-                    '<stop offset="0" stop-color="#FFE7BC" stop-opacity="0.5"/>'
-                    '<stop offset="0.45" stop-color="#F2BE84" stop-opacity="0.22"/>'
-                    '<stop offset="1" stop-color="#C98656" stop-opacity="0"/></radialGradient>')
-    doc.add('<ellipse cx="512" cy="430" rx="340" ry="520" fill="url(#beam)"/>')
+                    '<stop offset="0" stop-color="#FFE4B4" stop-opacity="0.32"/>'
+                    '<stop offset="0.5" stop-color="#E7AE78" stop-opacity="0.11"/>'
+                    '<stop offset="1" stop-color="#B07450" stop-opacity="0"/></radialGradient>')
+    doc.add('<ellipse cx="512" cy="330" rx="230" ry="430" fill="url(#beam)"/>')
     return doc.render()
 
 
-def visible_ring(r, z, n=720, min_depth=2.0):
+def visible_ring(r, z, n=360, min_depth=2.0):
     a = np.linspace(-math.pi / 2, 1.5 * math.pi, n)
     p = np.stack([r * np.cos(a), r * np.sin(a), np.full_like(a, z)], 1)
     return p[(p - CAM) @ FWD > min_depth]
 
 
-TIERS = (19.0, 29.0, 39.0, 49.0, 59.0, 66.0)   # ledge heights; niches sit between them
+# ledge heights; niches sit between them. The wall keeps rising out of frame, its lamps
+# growing sparser and dimmer with height.
+TIERS = tuple(19.0 + 10.0 * i for i in range(12))
+
+
+def lamp_density(z):
+    """Fraction of lit niches: full in the lower galleries, thinning out towards the top."""
+    return 0.68 - 0.60 * min(max((z - 35.0) / 60.0, 0.0), 1.0)
+
+
+def lamp_brightness(z):
+    return min(1.0, math.exp(-(z - 35.0) / 35.0))
 
 
 def galleries():
     doc = Doc()
     doc.defs.append('<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">'
-                    '<stop offset="0" stop-color="#4A3228"/><stop offset="0.4" stop-color="#2C1E1A"/>'
-                    '<stop offset="1" stop-color="#140E0D"/></linearGradient>')
+                    '<stop offset="0" stop-color="#2B1E1A"/><stop offset="0.45" stop-color="#231815"/>'
+                    '<stop offset="1" stop-color="#130D0C"/></linearGradient>')
     doc.add(f'<rect width="{SIZE}" height="{SIZE}" fill="url(#wall)"/>')
     for z in TIERS[:-1]:
+        f = lamp_brightness(z)
         a, b = proj(visible_ring(R_WALL, z)), proj(visible_ring(R_WALL - 1.2, z))
-        doc.path(d_poly(np.vstack([a, b[::-1]])), "#E8B48C", ' fill-opacity="0.07"')
+        doc.path(d_poly(np.vstack([a, b[::-1]])), "#E8B48C", f' fill-opacity="{0.07 * f:.3f}"')
         a2 = proj(visible_ring(R_WALL, z - 0.9))
-        doc.path(d_poly(np.vstack([a2, a[::-1]])), "#000000", ' fill-opacity="0.12"')
+        doc.path(d_poly(np.vstack([a2, a[::-1]])), "#000000", f' fill-opacity="{0.12 * f:.3f}"')
     # Lamps sit in a regular niche grid (as in the reference): 2 niche rows per tier, the same
-    # columns in both rows, tiers offset by half a niche. ~60% lit; brightness/size vary.
+    # columns in both rows, tiers offset by half a niche; lit fraction and brightness fall off
+    # with height (lamp_density / lamp_brightness), size/brightness also vary per lamp.
     doc.defs.append('<radialGradient id="lampR"><stop offset="0" stop-color="#FFF1BE"/>'
                     '<stop offset="0.22" stop-color="#FFB45A"/><stop offset="0.5" stop-color="#EE5A2C" stop-opacity="0.85"/>'
                     '<stop offset="1" stop-color="#D8401E" stop-opacity="0"/></radialGradient>')
@@ -345,7 +360,7 @@ def galleries():
         off = 0.5 * (ti % 2)
         for z in rows:
             for k in range(n_col):
-                if rnd.random() > 0.68:
+                if rnd.random() > lamp_density(z):
                     continue
                 a = 2 * math.pi * (k + off) / n_col
                 p = np.array([R_WALL * math.cos(a), R_WALL * math.sin(a), z])
@@ -359,8 +374,7 @@ def galleries():
     lamps.sort(key=lambda t: (-round(t[0], 6), t[1]))   # far -> near; x breaks exact ties
     for dz, sx, sy, z in lamps:
         size = FOCAL * 0.34 / dz * math.exp(rnd.gauss(0, 0.3))
-        haze = min(max((z - 24) / 40, 0), 1)                 # washed out towards the oculus
-        alpha = (1.0 - 0.55 * haze) * rnd.uniform(0.75, 1.0)
+        alpha = lamp_brightness(z) * rnd.uniform(0.75, 1.0)
         yellow = rnd.random() < 0.22
         if yellow:
             size *= 1.25
@@ -372,12 +386,12 @@ def galleries():
 
 def sparkles():
     doc = Doc()
-    # light spilling from the oculus over the top of the tower (overlay; tower art untouched)
+    # light from above pooling around the top of the tower (overlay; tower art untouched)
     doc.defs.append('<radialGradient id="spill" cx="0.5" cy="0.5" r="0.5">'
-                    '<stop offset="0" stop-color="#FFF0D2" stop-opacity="0.30"/>'
-                    '<stop offset="0.5" stop-color="#FFE2B0" stop-opacity="0.12"/>'
+                    '<stop offset="0" stop-color="#FFF0D2" stop-opacity="0.38"/>'
+                    '<stop offset="0.5" stop-color="#FFE2B0" stop-opacity="0.15"/>'
                     '<stop offset="1" stop-color="#FFD8A0" stop-opacity="0"/></radialGradient>')
-    doc.add('<ellipse cx="512" cy="500" rx="250" ry="280" fill="url(#spill)"/>')
+    doc.add('<ellipse cx="512" cy="450" rx="260" ry="250" fill="url(#spill)"/>')
     doc.defs.append('<radialGradient id="sp"><stop offset="0" stop-color="#FFFFFF"/>'
                     '<stop offset="0.3" stop-color="#FFF4D8" stop-opacity="0.8"/>'
                     '<stop offset="1" stop-color="#FFE7B0" stop-opacity="0"/></radialGradient>')
