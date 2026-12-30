@@ -1,4 +1,8 @@
+import AVFoundation
+import AVKit
+import AppKit
 import Foundation
+import ObjectiveC
 import Testing
 
 @testable import YSVideoPlayerCore
@@ -424,4 +428,230 @@ private func row(_ section: String, header: Bool = false, _ minY: CGFloat) -> Se
 
     tracker.viewport.isAtBottom = false
     #expect(tracker.activeKey(in: ["2026-02", "2026-01"]) == "2026-02")
+}
+
+// MARK: - Playback controls auto-hide
+
+private func playingVideoContext(
+    isPlaying: Bool = true,
+    isApplicationActive: Bool = true,
+    isWindowKey: Bool = true,
+    isFullScreen: Bool = false,
+    isTransitioningFullScreen: Bool = false,
+    isPointerInsideVideo: Bool = true,
+    isTopmostWindowUnderPointer: Bool = true,
+    isMouseButtonPressed: Bool = false,
+    isMenuTracking: Bool = false,
+    hasAttachedSheetOrPopover: Bool = false,
+    isScrubbing: Bool = false,
+    isVoiceOverEnabled: Bool = false
+) -> PlaybackControlsAutoHidePolicy.Context {
+    PlaybackControlsAutoHidePolicy.Context(
+        isPlaying: isPlaying,
+        isApplicationActive: isApplicationActive,
+        isWindowKey: isWindowKey,
+        isFullScreen: isFullScreen,
+        isTransitioningFullScreen: isTransitioningFullScreen,
+        isPointerInsideVideo: isPointerInsideVideo,
+        isTopmostWindowUnderPointer: isTopmostWindowUnderPointer,
+        isMouseButtonPressed: isMouseButtonPressed,
+        isMenuTracking: isMenuTracking,
+        hasAttachedSheetOrPopover: hasAttachedSheetOrPopover,
+        isScrubbing: isScrubbing,
+        isVoiceOverEnabled: isVoiceOverEnabled
+    )
+}
+
+@Test func playbackAutoHideHidesControlsAndCursorWhenStationaryInsideVideo() {
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isFullScreen: false))
+            == .hideControlsAndCursor
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isFullScreen: true))
+            == .hideControlsAndCursor
+    )
+}
+
+@Test func playbackAutoHideOnlyHidesControlsWhenPointerLeavesWindowedVideo() {
+    let outsideWindowed = playingVideoContext(
+        isFullScreen: false,
+        isPointerInsideVideo: false,
+        isTopmostWindowUnderPointer: false
+    )
+    #expect(PlaybackControlsAutoHidePolicy.idleAction(for: outsideWindowed) == .hideControlsOnly)
+
+    let coveredByOtherWindow = playingVideoContext(
+        isFullScreen: false,
+        isPointerInsideVideo: true,
+        isTopmostWindowUnderPointer: false
+    )
+    #expect(PlaybackControlsAutoHidePolicy.idleAction(for: coveredByOtherWindow) == .none)
+
+    let coveredInFullScreen = playingVideoContext(
+        isFullScreen: true,
+        isPointerInsideVideo: true,
+        isTopmostWindowUnderPointer: false
+    )
+    #expect(PlaybackControlsAutoHidePolicy.idleAction(for: coveredInFullScreen) == .none)
+}
+
+@Test func playbackAutoHideRespectsPauseInteractionAndAccessibilityGuards() {
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isPlaying: false))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isApplicationActive: false))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isWindowKey: false))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isTransitioningFullScreen: true))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isMouseButtonPressed: true))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isMenuTracking: true))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(hasAttachedSheetOrPopover: true))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isScrubbing: true))
+            == .none
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.idleAction(for: playingVideoContext(isVoiceOverEnabled: true))
+            == .none
+    )
+}
+
+@Test func playbackAutoHideFiltersZeroDeltaJitterWhileWakingOnTinyMovementWhenHidden() {
+    let origin = CGPoint(x: 320, y: 240)
+
+    #expect(
+        PlaybackControlsAutoHidePolicy.shouldTreatAsPointerMovement(
+            from: nil,
+            to: origin,
+            delta: .zero,
+            isCurrentlyHidden: false
+        )
+    )
+    #expect(
+        !PlaybackControlsAutoHidePolicy.shouldTreatAsPointerMovement(
+            from: origin,
+            to: origin,
+            delta: .zero,
+            isCurrentlyHidden: false
+        )
+    )
+    #expect(
+        !PlaybackControlsAutoHidePolicy.shouldTreatAsPointerMovement(
+            from: origin,
+            to: CGPoint(x: 320.2, y: 240.1),
+            delta: CGVector(dx: 0.2, dy: 0.1),
+            isCurrentlyHidden: false
+        )
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.shouldTreatAsPointerMovement(
+            from: origin,
+            to: CGPoint(x: 321.0, y: 240.0),
+            delta: CGVector(dx: 1.0, dy: 0),
+            isCurrentlyHidden: false
+        )
+    )
+    #expect(
+        PlaybackControlsAutoHidePolicy.shouldTreatAsPointerMovement(
+            from: origin,
+            to: CGPoint(x: 320.1, y: 240.0),
+            delta: CGVector(dx: 0.1, dy: 0),
+            isCurrentlyHidden: true
+        )
+    )
+    #expect(
+        !PlaybackControlsAutoHidePolicy.shouldTreatAsPointerMovement(
+            from: origin,
+            to: origin,
+            delta: .zero,
+            isCurrentlyHidden: true
+        )
+    )
+}
+
+@Test @MainActor func avPlayerViewControlsBridgeClearsStuckHoverAndHidesFloatingControls() async throws {
+    _ = NSApplication.shared
+
+    let window = NSWindow(
+        contentRect: NSRect(x: 100, y: 100, width: 840, height: 472),
+        styleMask: [.titled, .closable, .resizable],
+        backing: .buffered,
+        defer: false
+    )
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+
+    let playerView = AVPlayerView(frame: NSRect(x: 0, y: 0, width: 840, height: 472))
+    playerView.controlsStyle = .floating
+    playerView.showsFullScreenToggleButton = true
+    playerView.player = AVPlayer()
+    window.contentView = playerView
+    window.orderBack(nil)
+
+    try await Task.sleep(for: .milliseconds(200))
+
+    let contentView = try #require(AVPlayerViewControlsBridge.activeContentView(for: playerView))
+
+    // 触发浮层控件显示
+    let showSelector = NSSelectorFromString("_showControlsWithTrigger:")
+    guard contentView.responds(to: showSelector),
+          let showMethod = class_getInstanceMethod(type(of: contentView), showSelector)
+    else {
+        Issue.record("AVDesktopPlayerViewContentView 不再支持 _showControlsWithTrigger:")
+        return
+    }
+    typealias ShowFn = @convention(c) (AnyObject, Selector, Int) -> Void
+    unsafeBitCast(method_getImplementation(showMethod), to: ShowFn.self)(contentView, showSelector, 3)
+
+    try await Task.sleep(for: .milliseconds(350))
+
+    let controlsContainer = try #require(
+        contentView.value(forKey: "controlsContainerViewController") as? NSViewController
+    )
+    let controlsVCBefore = contentView.value(forKey: "controlsViewController") as? NSViewController
+    #expect(controlsContainer.view.alphaValue == 1.0)
+
+    // 模拟 AVKit updateTrackingAreas 缺陷：_mouseIsOverControlsView 卡在 true
+    let hoverIvar = try #require(class_getInstanceVariable(type(of: contentView), "_mouseIsOverControlsView"))
+    let hoverPtr = Unmanaged.passUnretained(contentView).toOpaque().advanced(by: ivar_getOffset(hoverIvar))
+    hoverPtr.storeBytes(of: UInt8(1), as: UInt8.self)
+
+    // 1. 指针不在控件矩形内时，repairStaleControlsHoverIfNeeded 应立即清除陈旧的 hover 状态
+    let farOutsidePoint = NSPoint(x: window.frame.minX + 10, y: window.frame.maxY - 10)
+    AVPlayerViewControlsBridge.repairStaleControlsHoverIfNeeded(
+        for: playerView,
+        screenPoint: farOutsidePoint
+    )
+    #expect(hoverPtr.load(as: UInt8.self) == 0)
+
+    // 2. 再次置为 true 并验证 hideControlsNatively 能清除状态、原生淡出隐藏且保留同一 controlsViewController
+    hoverPtr.storeBytes(of: UInt8(1), as: UInt8.self)
+    let didHide = AVPlayerViewControlsBridge.hideControlsNatively(for: playerView, hidePointer: false)
+    #expect(didHide)
+
+    try await Task.sleep(for: .milliseconds(450))
+
+    #expect(hoverPtr.load(as: UInt8.self) == 0)
+    #expect(controlsContainer.view.alphaValue == 0.0)
+    let controlsVCAfter = contentView.value(forKey: "controlsViewController") as? NSViewController
+    #expect(controlsVCBefore === controlsVCAfter)
 }

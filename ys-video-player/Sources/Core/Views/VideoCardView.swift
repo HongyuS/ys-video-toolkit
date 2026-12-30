@@ -68,12 +68,11 @@ public struct VideoCardView: View {
         .animation(.easeInOut(duration: 0.2), value: isHovering)
         .onHover { hovering in
             isHovering = hovering
-            if hovering {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
-            }
         }
+        .onDisappear {
+            isHovering = false
+        }
+        .pointerStyle(.link)
         .contextMenu {
             Button {
                 if let url = URL(string: article.articleUrl) {

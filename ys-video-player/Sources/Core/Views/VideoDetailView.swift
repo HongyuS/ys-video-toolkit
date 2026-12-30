@@ -131,24 +131,65 @@ private struct AVPlayerViewRepresentable: NSViewRepresentable {
     
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
-        configure(view, context: context)
+        view.controlsStyle = .floating
+        view.videoGravity = .resizeAspect
+        view.showsFullScreenToggleButton = true
+        view.player = player
+        view.delegate = context.coordinator
+        context.coordinator.autoHideController.attach(playerView: view, player: player)
         return view
     }
     
     func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        configure(nsView, context: context)
+        if nsView.player !== player {
+            nsView.player = player
+        }
+        if nsView.videoGravity != .resizeAspect {
+            nsView.videoGravity = .resizeAspect
+        }
+        if !nsView.showsFullScreenToggleButton {
+            nsView.showsFullScreenToggleButton = true
+        }
+        if nsView.delegate !== context.coordinator {
+            nsView.delegate = context.coordinator
+        }
+        context.coordinator.autoHideController.attach(playerView: nsView, player: player)
     }
     
-    private func configure(_ view: AVPlayerView, context: Context) {
-        view.player = player
-        view.controlsStyle = .floating
-        view.videoGravity = .resizeAspect
-        view.showsFullScreenToggleButton = true
-        view.delegate = context.coordinator
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+        coordinator.autoHideController.teardown()
+        nsView.delegate = nil
     }
     
+    @MainActor
     final class Coordinator: NSObject, AVPlayerViewDelegate {
-        func playerView(
+        let autoHideController = PlaybackControlsAutoHideController()
+        
+        nonisolated func playerViewWillEnterFullScreen(_ playerView: AVPlayerView) {
+            MainActor.assumeIsolated {
+                autoHideController.willEnterFullScreen()
+            }
+        }
+        
+        nonisolated func playerViewDidEnterFullScreen(_ playerView: AVPlayerView) {
+            MainActor.assumeIsolated {
+                autoHideController.didEnterFullScreen()
+            }
+        }
+        
+        nonisolated func playerViewWillExitFullScreen(_ playerView: AVPlayerView) {
+            MainActor.assumeIsolated {
+                autoHideController.willExitFullScreen()
+            }
+        }
+        
+        nonisolated func playerViewDidExitFullScreen(_ playerView: AVPlayerView) {
+            MainActor.assumeIsolated {
+                autoHideController.didExitFullScreen()
+            }
+        }
+        
+        nonisolated func playerView(
             _ playerView: AVPlayerView,
             restoreUserInterfaceForFullScreenExitWithCompletionHandler completionHandler: @escaping @Sendable (Bool) -> Void
         ) {
