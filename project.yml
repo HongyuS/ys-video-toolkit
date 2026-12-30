@@ -52,6 +52,16 @@ targets:
         SKIP_INSTALL: YES
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
+      configs:
+        Debug:
+          ENABLE_HARDENED_RUNTIME: NO
+          OTHER_CODE_SIGN_FLAGS:
+            - "$(inherited)"
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
+          OTHER_CODE_SIGN_FLAGS:
+            - "$(inherited)"
+            - "--options=runtime"
 
   YSVideoPlayerApp:
     type: application
@@ -115,8 +125,8 @@ targets:
         INFOPLIST_FILE: ys-video-player/Resources/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: 天空岛档案
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
-        CURRENT_PROJECT_VERSION: 2
-        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: 3
+        MARKETING_VERSION: "1.0.2"
         COPYRIGHT: "© 2026 Pitkamoonen"
         ENABLE_PREVIEWS: YES
         CODE_SIGN_IDENTITY: "-"

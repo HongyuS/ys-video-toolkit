@@ -21,7 +21,7 @@
     <key>CFBundleIconFile</key>
     <string>Celestia</string>
     <key>LSApplicationCategoryType</key>
-    <string>$(LSApplicationCategoryType)</string>
+    <string>$(INFOPLIST_KEY_LSApplicationCategoryType)</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSHighResolutionCapable</key>

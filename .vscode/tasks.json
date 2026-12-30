@@ -30,6 +30,18 @@
             "group": "build"
         },
         {
+            "label": "ys-video-player: Archive & Notarize Release",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "archive.sh"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder:ys-video-toolkit}/ys-video-player"
+            },
+            "group": "build"
+        },
+        {
             "label": "ys-video-player: Build and Run Debug App",
             "type": "shell",
             "command": "bash",
